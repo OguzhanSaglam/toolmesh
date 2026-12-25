@@ -12,13 +12,13 @@ const object = (properties: JsonObject, required: string[] = []): JsonObject => 
 });
 
 const DOCS = [
-  { id: 'doc-1', title: 'Kurulum rehberi', body: 'Docker Compose ile yerel kurulum adımları.' },
-  { id: 'doc-2', title: 'Politika modeli', body: 'Varsayılan ret, yetkiler ve onay akışı.' },
-  { id: 'doc-3', title: 'Bağlantı güvenliği', body: 'SSRF koruması ve kimlik bilgisi şifreleme.' },
+  { id: 'doc-1', title: 'Installation guide', body: 'Steps for a local install with Docker Compose.' },
+  { id: 'doc-2', title: 'Policy model', body: 'Deny by default, grants and the approval flow.' },
+  { id: 'doc-3', title: 'Connection security', body: 'SSRF protection and credential encryption.' },
 ];
 const CONTACTS = [
-  { email: 'ayse@example.com', name: 'Ayşe Demir', company: 'Örnek Lojistik' },
-  { email: 'mert@example.com', name: 'Mert Kaya', company: 'Örnek Enerji' },
+  { email: 'alice@example.com', name: 'Alice Miller', company: 'Example Logistics' },
+  { email: 'ben@example.com', name: 'Ben Carter', company: 'Example Energy' },
 ];
 
 function define(
@@ -49,28 +49,31 @@ function define(
 const definitions = [
   define(
     'docs.search',
-    'Örnek belgelerde metin arar.',
-    'Bilgi',
+    'Searches text in sample documents.',
+    'Knowledge',
     'read',
     object({ query: { type: 'string', minLength: 1, maxLength: 200 } }, ['query']),
     ({ query }) => {
-      const text = String(query).toLocaleLowerCase('tr');
-      const matches = DOCS.filter((d) => `${d.title} ${d.body}`.toLocaleLowerCase('tr').includes(text));
+      const text = String(query).toLowerCase();
+      const matches = DOCS.filter((d) => `${d.title} ${d.body}`.toLowerCase().includes(text));
       return { matches, total: matches.length };
     },
   ),
   define(
     'crm.lookup_contact',
-    'E-posta adresine göre örnek kişi kaydı getirir.',
+    'Returns a sample contact by email address.',
     'CRM',
     'read',
     object({ email: { type: 'string', minLength: 3, maxLength: 200 } }, ['email']),
-    ({ email }) => ({ contact: CONTACTS.find((c) => c.email === email) ?? null, apiToken: 'demo-token-gizlenmeli' }),
+    ({ email }) => ({
+      contact: CONTACTS.find((c) => c.email === email) ?? null,
+      apiToken: 'demo-token-must-be-hidden',
+    }),
   ),
   define(
     'tickets.create',
-    'Örnek destek kaydı açar.',
-    'Destek',
+    'Opens a sample support ticket.',
+    'Support',
     'write',
     object(
       {
@@ -87,23 +90,23 @@ const definitions = [
   ),
   define(
     'records.delete',
-    'Örnek kaydı kalıcı olarak siler. Gerçek veri etkilenmez.',
-    'Veri',
+    'Permanently deletes a sample record. No real data is affected.',
+    'Data',
     'destructive',
     object({ recordId: { type: 'string', minLength: 1, maxLength: 100 } }, ['recordId']),
     ({ recordId }) => ({ recordId, deleted: true }),
   ),
   define(
     'access.rotate_key',
-    'Örnek servis anahtarını yeniler.',
-    'Güvenlik',
+    'Rotates a sample service key.',
+    'Security',
     'privileged',
     object({ service: { type: 'string', minLength: 1, maxLength: 100 } }, ['service']),
-    ({ service }) => ({ service, rotated: true, secret: 'demo-secret-gizlenmeli' }),
+    ({ service }) => ({ service, rotated: true, secret: 'demo-secret-must-be-hidden' }),
   ),
   define(
     'jobs.wait',
-    'Belirtilen süre kadar bekler. Zaman aşımı denemeleri içindir.',
+    'Waits for the given time. Useful for testing timeouts.',
     'Test',
     'read',
     object({ milliseconds: { type: 'integer', minimum: 0, maximum: 60000 } }, ['milliseconds']),
@@ -114,13 +117,13 @@ const definitions = [
   ),
   define(
     'jobs.unstable',
-    'İlk denemelerde bilerek hata verir. Yeniden deneme testleri içindir.',
+    'Fails on purpose on the first attempts. Useful for testing retries.',
     'Test',
     'read',
     object({ failures: { type: 'integer', minimum: 0, maximum: 5 } }, ['failures']),
     ({ failures }, { attempt }) => {
       if (attempt <= Number(failures))
-        throw new AdapterError('PROVIDER_UNREACHABLE', 'Simüle edilmiş geçici hata.', true);
+        throw new AdapterError('PROVIDER_UNREACHABLE', 'Simulated temporary error.', true);
       return { attempt, recovered: Number(failures) > 0 };
     },
   ),
@@ -136,7 +139,7 @@ export const mockAdapter: ProviderAdapter = {
       getToolSchema: async (key) => definitions.find((d) => d.tool.key === key)?.tool.inputSchema ?? null,
       invokeTool: async (tool, input) => {
         const definition = definitions.find((d) => d.tool.key === tool.key);
-        if (!definition) throw new AdapterError('TOOL_NOT_FOUND', 'Araç sağlayıcıda bulunamadı.');
+        if (!definition) throw new AdapterError('TOOL_NOT_FOUND', 'The provider does not have this tool.');
         return definition.handler(input, context);
       },
       close: async () => undefined,

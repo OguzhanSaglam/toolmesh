@@ -15,32 +15,32 @@ import {
   type Tool,
   type Workspace,
 } from './state.ts';
-import { button, dialog, empty, errorState, form, toast } from './ui.ts';
+import { button, dialog, empty, errorState, form, plural, toast } from './ui.ts';
 import { developer, policies, settings, workspaces } from './views/admin.ts';
 import { analytics, approvals, executionDetail, executions, overview, pendingCount } from './views/monitor.ts';
 import { agentDetail, agents, catalog, connections } from './views/registry.ts';
 
 const root = document.getElementById('app') as HTMLElement;
 const NAV: ([string, string] | null)[] = [
-  ['/overview', 'Genel bakış'],
-  ['/executions', 'Çağrılar'],
-  ['/approvals', 'Onaylar'],
-  ['/analytics', 'Analitik'],
+  ['/overview', 'Overview'],
+  ['/executions', 'Executions'],
+  ['/approvals', 'Approvals'],
+  ['/analytics', 'Analytics'],
   null,
-  ['/catalog', 'Araç kataloğu'],
-  ['/connections', 'Bağlantılar'],
-  ['/agents', 'Agentlar'],
-  ['/policies', 'Politikalar'],
+  ['/catalog', 'Tool catalog'],
+  ['/connections', 'Connections'],
+  ['/agents', 'Agents'],
+  ['/policies', 'Policies'],
   null,
-  ['/workspaces', 'Çalışma alanları'],
-  ['/developer', 'Geliştirici'],
-  ['/settings', 'Ayarlar'],
+  ['/workspaces', 'Workspaces'],
+  ['/developer', 'Developer'],
+  ['/settings', 'Settings'],
 ];
 const TABS: [string, string][] = [
-  ['/overview', 'Bakış'],
-  ['/executions', 'Çağrılar'],
-  ['/approvals', 'Onaylar'],
-  ['/catalog', 'Katalog'],
+  ['/overview', 'Overview'],
+  ['/executions', 'Executions'],
+  ['/approvals', 'Approvals'],
+  ['/catalog', 'Catalog'],
 ];
 document.documentElement.dataset.theme = stored.get('theme') === 'light' ? 'light' : 'dark';
 
@@ -53,7 +53,7 @@ async function loadSession() {
 }
 
 function login() {
-  document.title = 'Giriş, ToolMesh';
+  document.title = 'Sign in, ToolMesh';
   root.replaceChildren(
     h(
       'main',
@@ -63,13 +63,13 @@ function login() {
         'div',
         { class: 'stack' },
         h('div', { class: 'brand', style: 'padding:0' }, h('img', { src: '/mark.svg', alt: '' }), 'ToolMesh'),
-        h('h1', {}, 'Oturum açın'),
+        h('h1', {}, 'Sign in'),
         form(
           [
-            { name: 'username', label: 'Kullanıcı adı veya e-posta', required: true, autocomplete: 'username' },
-            { name: 'password', label: 'Parola', type: 'password', required: true, autocomplete: 'current-password' },
+            { name: 'username', label: 'Username or email', required: true, autocomplete: 'username' },
+            { name: 'password', label: 'Password', type: 'password', required: true, autocomplete: 'current-password' },
           ],
-          'Oturum aç',
+          'Sign in',
           async (values) => {
             await send('POST', '/auth/login', values);
             await start();
@@ -82,19 +82,15 @@ function login() {
 
 function commandMenu() {
   const results = h('div', { class: 'results' });
-  const input = h('input', { type: 'search', placeholder: 'Sayfa, araç veya agent ara', 'aria-label': 'Ara' });
-  const items: [string, string, string][] = NAV.filter((n) => n !== null).map(([path, label]) => [
-    path,
-    label,
-    'Sayfa',
-  ]);
+  const input = h('input', { type: 'search', placeholder: 'Search pages, tools or agents', 'aria-label': 'Search' });
+  const items: [string, string, string][] = NAV.filter((n) => n !== null).map(([path, label]) => [path, label, 'Page']);
   const render = () => {
-    const text = input.value.toLocaleLowerCase('tr');
-    const found = items.filter(([, label]) => label.toLocaleLowerCase('tr').includes(text)).slice(0, 12);
+    const text = input.value.toLowerCase();
+    const found = items.filter(([, label]) => label.toLowerCase().includes(text)).slice(0, 12);
     results.replaceChildren(
       ...(found.length
         ? found.map(([href, label, kind]) => h('a', { href }, label, h('span', { class: 'muted' }, kind)))
-        : [h('p', { class: 'muted' }, 'Sonuç yok.')]),
+        : [h('p', { class: 'muted' }, 'No results.')]),
     );
   };
   input.addEventListener('input', render);
@@ -108,7 +104,7 @@ function commandMenu() {
     else return;
     event.preventDefault();
   });
-  const modal = dialog('Ara', () => box);
+  const modal = dialog('Search', () => box);
   box.addEventListener('click', (event) => (event.target as Element).closest('a') && modal.close());
   render();
   input.focus();
@@ -120,7 +116,7 @@ function commandMenu() {
           ...tools.map((t): [string, string, string] => [
             `/catalog?search=${encodeURIComponent(t.name)}`,
             t.name,
-            'Araç',
+            'Tool',
           ]),
         );
         render();
@@ -134,7 +130,7 @@ async function refreshBadge() {
   for (const badge of badges) {
     badge.hidden = count === 0;
     badge.textContent = String(count);
-    badge.setAttribute('aria-label', `${count} bekleyen onay`);
+    badge.setAttribute('aria-label', `${plural(count, 'pending approval')}`);
   }
 }
 
@@ -145,29 +141,33 @@ function shell() {
   const container = h('div', { class: 'shell' });
   const menuButton = h(
     'button',
-    { type: 'button', 'aria-label': 'Menüyü aç', 'aria-expanded': 'false' },
+    { type: 'button', 'aria-label': 'Open menu', 'aria-expanded': 'false' },
     icon('menu'),
-    'Menü',
+    'Menu',
   );
   const setNav = (open: boolean) => {
     container.classList.toggle('nav-open', open);
     menuButton.setAttribute('aria-expanded', String(open));
-    menuButton.setAttribute('aria-label', open ? 'Menüyü kapat' : 'Menüyü aç');
+    menuButton.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
   };
   const closeNav = () => setNav(false);
   menuButton.addEventListener('click', () => setNav(!container.classList.contains('nav-open')));
   const tabbar = h(
     'nav',
-    { class: 'tabbar', 'aria-label': 'Hızlı menü' },
+    { class: 'tabbar', 'aria-label': 'Quick menu' },
     TABS.map(([href, label]) => h('a', { href }, icon(href.slice(1)), label, href === '/approvals' && badges[1])),
     menuButton,
   );
   tabbar.addEventListener('click', (event) => (event.target as Element).closest('a') && closeNav());
   const switcher = h(
     'select',
-    { 'aria-label': 'Çalışma alanı' },
+    { 'aria-label': 'Workspace' },
     state.workspaces.map((w) =>
-      h('option', { value: w.id, selected: w.id === state.workspaceId }, `${w.name}${w.archivedAt ? ' (arşiv)' : ''}`),
+      h(
+        'option',
+        { value: w.id, selected: w.id === state.workspaceId },
+        `${w.name}${w.archivedAt ? ' (archived)' : ''}`,
+      ),
     ),
   );
   switcher.addEventListener('change', () => {
@@ -180,13 +180,13 @@ function shell() {
   const menu = h(
     'details',
     { class: 'menu' },
-    h('summary', { 'aria-label': 'Profil menüsü' }, h('span', { class: 'user-name' }, state.me?.name ?? ''), ' ▾'),
+    h('summary', { 'aria-label': 'Profile menu' }, h('span', { class: 'user-name' }, state.me?.name ?? ''), ' ▾'),
     h(
       'div',
       {},
-      h('a', { class: 'button ghost', href: '/settings/profil' }, 'Profil ve tema'),
+      h('a', { class: 'button ghost', href: '/settings/profile' }, 'Profile and theme'),
       button(
-        'Oturumu kapat',
+        'Sign out',
         async () => {
           await send('POST', '/auth/logout');
           state.me = null;
@@ -202,10 +202,10 @@ function shell() {
       'aside',
       { class: 'side' },
       h('a', { class: 'brand', href: '/overview' }, h('img', { src: '/mark.svg', alt: '' }), 'ToolMesh'),
-      h('label', { class: 'field small muted' }, 'Çalışma alanı', switcher),
+      h('label', { class: 'field small muted' }, 'Workspace', switcher),
       h(
         'nav',
-        { 'aria-label': 'Ana menü' },
+        { 'aria-label': 'Main menu' },
         NAV.map((item) =>
           item
             ? h('a', { href: item[0] }, icon(item[0].slice(1)), item[1], item[0] === '/approvals' && badges[0])
@@ -222,7 +222,7 @@ function shell() {
         h(
           'button',
           { type: 'button', class: 'search-open', onclick: commandMenu },
-          h('span', { class: 'row' }, icon('search'), 'Ara'),
+          h('span', { class: 'row' }, icon('search'), 'Search'),
           h('kbd', { class: 'small' }, 'Ctrl K'),
         ),
         h('span', { style: 'flex:1' }),
@@ -248,7 +248,7 @@ function route() {
   const [, section = '', id] = location.pathname.split('/');
   const params = new URLSearchParams(location.search);
   if (!section) return navigate('/overview', true);
-  title = NAV.find((n) => n?.[0] === `/${section}`)?.[1] ?? 'Bulunamadı';
+  title = NAV.find((n) => n?.[0] === `/${section}`)?.[1] ?? 'Not found';
   document.title = `${title}, ToolMesh`;
   document
     .querySelectorAll('.side nav a, .tabbar a')
@@ -259,9 +259,7 @@ function route() {
     );
   const needsWorkspace = !['settings', 'workspaces'].includes(section);
   if (needsWorkspace && !state.workspaceId) {
-    main.replaceChildren(
-      empty('Erişebildiğiniz çalışma alanı yok', 'Bir yöneticiden sizi bir çalışma alanına eklemesini isteyin.'),
-    );
+    main.replaceChildren(empty('You have no workspace access', 'Ask an administrator to add you to a workspace.'));
     return;
   }
   const views: Record<string, () => Node | Node[]> = {
@@ -281,9 +279,9 @@ function route() {
     views[section] ??
     (() =>
       empty(
-        'Sayfa bulunamadı',
-        'Adresi denetleyin veya menüden devam edin.',
-        h('a', { class: 'button', href: '/overview' }, 'Genel bakışa dön'),
+        'Page not found',
+        'Check the address or continue from the menu.',
+        h('a', { class: 'button', href: '/overview' }, 'Back to overview'),
       ));
   main.replaceChildren(h('div', { class: 'stack' }, view()));
   if (params.has('new')) history.replaceState(null, '', location.pathname);
@@ -324,7 +322,7 @@ window.addEventListener('toolmesh:navigate', route);
 window.addEventListener('toolmesh:approvals', () => void refreshBadge());
 window.addEventListener('toolmesh:signed-out', () => {
   state.me = null;
-  toast('Oturum süreniz doldu. Yeniden giriş yapın.', 'bad');
+  toast('Your session has expired. Sign in again.', 'bad');
   login();
 });
 setInterval(() => document.visibilityState === 'visible' && state.me && void refreshBadge(), 30_000);

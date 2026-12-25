@@ -39,7 +39,7 @@ export function flowMap(data: FlowData) {
       viewBox: `0 0 ${width} ${height}`,
       height,
       role: 'group',
-      'aria-label': 'Agentlardan bağlantılara çağrı akışı',
+      'aria-label': 'Execution flow from agents to connections',
     });
     const place = (index: number, count: number) => ({
       y: middle + (index - (count - 1) / 2) * gap + 14,
@@ -53,8 +53,8 @@ export function flowMap(data: FlowData) {
       const bend = gate - reach - Math.abs(y - p);
       const link = svg('a', { href: `/agents/${agent.id}` });
       const note = agent.total
-        ? `${number(passed)} geçti${agent.denied ? `, ${number(agent.denied)} durdu` : ''}`
-        : 'Çağrı yok';
+        ? `${number(passed)} passed${agent.denied ? `, ${number(agent.denied)} stopped` : ''}`
+        : 'No executions';
       link.append(
         svg('path', {
           ...{ d: track(ends, y, gate - 7, p, bend), fill: 'none', 'stroke-width': thickness(passed) },
@@ -82,10 +82,10 @@ export function flowMap(data: FlowData) {
       const right = width - ends;
       const ready = ['connected', 'degraded'].includes(connection.status);
       const note = live
-        ? `${number(connection.total)} çağrı${connection.failed ? `, ${number(connection.failed)} hata` : ''}`
+        ? `${number(connection.total)} calls${connection.failed ? `, ${number(connection.failed)} errors` : ''}`
         : ready
-          ? 'Çağrı yok'
-          : 'Henüz bağlı değil';
+          ? 'No executions'
+          : 'Not connected yet';
       root.append(
         svg(
           'a',
@@ -113,7 +113,7 @@ export function flowMap(data: FlowData) {
       svg(
         'text',
         { x: gate, y: middle - half - 10, 'text-anchor': 'middle', class: 'gate-name' },
-        small ? 'Kapı' : 'Politika kapısı',
+        small ? 'Gate' : 'Policy gate',
       ),
     );
     box.replaceChildren(root);
@@ -128,11 +128,11 @@ export function flowMap(data: FlowData) {
       'div',
       { class: 'legend' },
       [
-        ['var(--s1)', 'Geçen çağrı'],
-        ['var(--s2)', 'Kapıda durdurulan'],
-        ['var(--s3)', 'Sağlayıcıda hata'],
+        ['var(--s1)', 'Passed'],
+        ['var(--s2)', 'Stopped at the gate'],
+        ['var(--s3)', 'Provider error'],
       ].map(([color, label]) => h('span', {}, h('i', { style: `background:${color}` }), label ?? '')),
-      hidden > 0 && h('span', {}, `En yoğun ${LIMIT} hat gösteriliyor, ${hidden} kayıt daha var.`),
+      hidden > 0 && h('span', {}, `Showing the busiest ${LIMIT} tracks, ${hidden} more not shown.`),
     ),
   );
 }

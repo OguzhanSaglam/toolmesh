@@ -1,4 +1,4 @@
-export const REDACTED = '[GİZLENDİ]';
+export const REDACTED = '[REDACTED]';
 
 const DEFAULT_KEYS = [
   'password',

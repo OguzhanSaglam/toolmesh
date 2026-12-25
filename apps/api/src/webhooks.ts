@@ -44,5 +44,5 @@ export function emitWebhook(
       );
     await Promise.all(hooks.map((hook) => deliver(context, hook, event, data)));
   };
-  work().catch((error: unknown) => context.log.warn({ error }, 'Webhook gönderilemedi'));
+  work().catch((error: unknown) => context.log.warn({ error }, 'Webhook could not be sent'));
 }

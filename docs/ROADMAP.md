@@ -56,7 +56,7 @@
 - Saved filters and column visibility in tables.
 - OpenTelemetry export. Trace IDs are recorded but not exported.
 - Container image scanning in CI.
-- English console translation.
+- Console translations. The console is English only.
 
 ## Later
 - MCP stdio via isolated worker

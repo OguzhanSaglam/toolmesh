@@ -13,13 +13,13 @@ function createMcpServer() {
   const server = new McpServer({ name: 'toolmesh-demo-mcp', version: '1.0.0' });
   server.registerTool(
     'inventory.list',
-    { description: 'Demo sunucu envanterini listeler.', annotations: { readOnlyHint: true }, inputSchema: {} },
+    { description: 'Lists the demo server inventory.', annotations: { readOnlyHint: true }, inputSchema: {} },
     async () => ({ content: [{ type: 'text', text: JSON.stringify(ITEMS) }], structuredContent: { items: ITEMS } }),
   );
   server.registerTool(
     'text.count',
     {
-      description: 'Verilen metindeki kelimeleri sayar.',
+      description: 'Counts the words in a text.',
       annotations: { readOnlyHint: true },
       inputSchema: { text: z.string().max(5000) },
     },
@@ -39,37 +39,37 @@ const spec = (origin: string) => ({
     '/servers': {
       get: {
         operationId: 'listServers',
-        summary: 'Demo sunucuları listeler.',
-        tags: ['Envanter'],
+        summary: 'Lists demo servers.',
+        tags: ['Inventory'],
         parameters: [{ name: 'state', in: 'query', schema: { type: 'string', enum: ['running', 'stopped'] } }],
-        responses: { 200: { description: 'Tamam', content: { 'application/json': { schema: { type: 'object' } } } } },
+        responses: { 200: { description: 'OK', content: { 'application/json': { schema: { type: 'object' } } } } },
       },
     },
     '/servers/{serverId}': {
       parameters: [{ name: 'serverId', in: 'path', required: true, schema: { type: 'string' } }],
       get: {
         operationId: 'getServer',
-        summary: 'Tek bir demo sunucuyu getirir.',
-        tags: ['Envanter'],
-        responses: { 200: { description: 'Tamam' } },
+        summary: 'Returns one demo server.',
+        tags: ['Inventory'],
+        responses: { 200: { description: 'OK' } },
       },
       delete: {
         operationId: 'deleteServer',
-        summary: 'Demo silme işlemi. Veri değişmez.',
-        tags: ['Envanter'],
-        responses: { 200: { description: 'Tamam' } },
+        summary: 'Demo delete operation. No data changes.',
+        tags: ['Inventory'],
+        responses: { 200: { description: 'OK' } },
       },
     },
     '/notes': {
       post: {
         operationId: 'createNote',
-        summary: 'Demo not oluşturur.',
-        tags: ['Notlar'],
+        summary: 'Creates a demo note.',
+        tags: ['Notes'],
         requestBody: {
           required: true,
           content: { 'application/json': { schema: { $ref: '#/components/schemas/Note' } } },
         },
-        responses: { 201: { description: 'Oluşturuldu' } },
+        responses: { 201: { description: 'Created' } },
       },
     },
   },
@@ -89,7 +89,7 @@ export function buildDemoProvider(options: { token: string }) {
   app.register(async (scope) => {
     scope.addHook('onRequest', async (request, reply) => {
       if (request.headers.authorization !== `Bearer ${options.token}`)
-        return reply.code(401).send({ message: 'Demo belirteci geçersiz' });
+        return reply.code(401).send({ message: 'The demo token is not valid' });
     });
     scope.get<{ Querystring: { state?: string } }>('/rest/servers', async (request) => ({
       items: ITEMS.filter((item) => !request.query.state || item.state === request.query.state),
@@ -97,7 +97,7 @@ export function buildDemoProvider(options: { token: string }) {
     }));
     scope.get<{ Params: { id: string } }>('/rest/servers/:id', async (request, reply) => {
       const item = ITEMS.find((entry) => entry.id === request.params.id);
-      return item ?? reply.code(404).send({ message: 'Sunucu bulunamadı' });
+      return item ?? reply.code(404).send({ message: 'Server not found' });
     });
     scope.delete<{ Params: { id: string } }>('/rest/servers/:id', async (request) => ({
       id: request.params.id,

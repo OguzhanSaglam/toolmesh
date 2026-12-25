@@ -14,7 +14,7 @@ x-image: &image
 x-api-env: &api-env
   API_HOST: 0.0.0.0
   API_PORT: 4000
-  DATABASE_URL: postgresql://toolmesh:${POSTGRES_PASSWORD:?Önce npm run setup çalıştırın}@postgres:5432/toolmesh
+  DATABASE_URL: postgresql://toolmesh:${POSTGRES_PASSWORD:?Run npm run setup first}@postgres:5432/toolmesh
   CREDENTIAL_ENCRYPTION_KEY: ${CREDENTIAL_ENCRYPTION_KEY:?}
   API_KEY_PEPPER: ${API_KEY_PEPPER:?}
   WORKER_TOKEN: ${WORKER_TOKEN:?}

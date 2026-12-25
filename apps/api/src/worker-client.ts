@@ -20,7 +20,7 @@ export async function runJob(config: Config, job: WorkerJob): Promise<WorkerResu
     return {
       ok: false,
       durationMs: Math.round(performance.now() - started),
-      error: { code: 'WORKER_UNAVAILABLE', message: 'Çalıştırma servisine ulaşılamadı.', retryable: false },
+      error: { code: 'WORKER_UNAVAILABLE', message: 'The execution worker is unreachable.', retryable: false },
     };
   }
 }
@@ -31,7 +31,7 @@ export const sendWebhook = (
 ) =>
   post<{ delivered: boolean; detail: string }>(config, '/webhooks', job, 15_000).catch(() => ({
     delivered: false,
-    detail: 'Çalıştırma servisine ulaşılamadı.',
+    detail: 'The execution worker is unreachable.',
   }));
 
 export async function workerHealthy(config: Config): Promise<boolean> {

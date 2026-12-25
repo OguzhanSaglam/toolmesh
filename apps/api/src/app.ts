@@ -45,15 +45,16 @@ export async function buildApp(db: Db, config: Config, options: { logger?: boole
       return send(
         400,
         'VALIDATION_FAILED',
-        'İstek doğrulanamadı.',
+        'The request is not valid.',
         error.validation.map((v) => ({ path: v.instancePath, message: v.message })),
       );
-    if (isUniqueViolation(error)) return send(409, 'ALREADY_EXISTS', 'Bu adla bir kayıt zaten var.');
-    if (error.statusCode === 429) return send(429, 'TOO_MANY_REQUESTS', 'Çok fazla istek gönderildi. Biraz bekleyin.');
-    if (error.statusCode === 413) return send(413, 'PAYLOAD_TOO_LARGE', 'İstek gövdesi çok büyük.');
-    if (error.statusCode && error.statusCode < 500) return send(error.statusCode, 'BAD_REQUEST', 'İstek işlenemedi.');
-    request.log.error({ err: error }, 'Beklenmeyen hata');
-    return send(500, 'INTERNAL_ERROR', 'Beklenmeyen bir hata oluştu.');
+    if (isUniqueViolation(error)) return send(409, 'ALREADY_EXISTS', 'A record with this name already exists.');
+    if (error.statusCode === 429) return send(429, 'TOO_MANY_REQUESTS', 'Too many requests. Wait a moment.');
+    if (error.statusCode === 413) return send(413, 'PAYLOAD_TOO_LARGE', 'The request body is too large.');
+    if (error.statusCode && error.statusCode < 500)
+      return send(error.statusCode, 'BAD_REQUEST', 'The request could not be processed.');
+    request.log.error({ err: error }, 'Unexpected error');
+    return send(500, 'INTERNAL_ERROR', 'Something went wrong on the server.');
   });
 
   await app.register(helmet, {
@@ -78,7 +79,7 @@ export async function buildApp(db: Db, config: Config, options: { logger?: boole
   await app.register(swagger, {
     openapi: {
       openapi: '3.1.0',
-      info: { title: 'ToolMesh API', version: '0.2.0', license: { name: 'MIT' } },
+      info: { title: 'ToolMesh API', version: '0.3.0', license: { name: 'MIT' } },
       components: {
         securitySchemes: {
           agentKey: { type: 'http', scheme: 'bearer' },
@@ -110,7 +111,7 @@ export async function buildApp(db: Db, config: Config, options: { logger?: boole
         if (request.routeOptions.url === '/api/v1/auth/login') return;
         request.caller = await resolveCaller(context, request);
         if (!request.caller && request.headers.authorization)
-          throw new ApiError(401, 'INVALID_API_KEY', 'API anahtarı geçersiz, süresi dolmuş veya iptal edilmiş.');
+          throw new ApiError(401, 'INVALID_API_KEY', 'The API key is invalid, expired or revoked.');
       });
       api.get('/openapi.json', { schema: { hide: true } }, async () => app.swagger());
       identityRoutes(api, context);
@@ -126,7 +127,7 @@ export async function buildApp(db: Db, config: Config, options: { logger?: boole
   app.setNotFoundHandler((request, reply) => {
     const isPage = request.method === 'GET' && !request.url.startsWith('/api/') && !/\.\w+($|\?)/.test(request.url);
     if (hasWeb && isPage) return reply.sendFile('index.html');
-    return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Adres bulunamadı.', requestId: request.id } });
+    return reply.code(404).send({ error: { code: 'NOT_FOUND', message: 'Address not found.', requestId: request.id } });
   });
   return { app, context };
 }

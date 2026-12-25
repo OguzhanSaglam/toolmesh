@@ -61,9 +61,9 @@ export function buildWorker(options: WorkerOptions) {
       error: { code, message, retryable: false },
     });
     if (job.op === 'invoke' && circuit.openUntil > Date.now())
-      return refuse('CIRCUIT_OPEN', 'Bağlantı art arda hata verdiği için geçici olarak durduruldu.');
+      return refuse('CIRCUIT_OPEN', 'The connection failed repeatedly and is paused for a short time.');
     if (active >= options.maxConcurrentPerConnection)
-      return refuse('PROVIDER_BUSY', 'Bağlantının eşzamanlı çağrı sınırına ulaşıldı.');
+      return refuse('PROVIDER_BUSY', 'The connection reached its concurrent call limit.');
 
     running.set(id, active + 1);
     const controller = new AbortController();
@@ -90,7 +90,7 @@ export function buildWorker(options: WorkerOptions) {
         try {
           if (job.op === 'health') return { ok: true, durationMs: elapsed(), info: await session.healthCheck() };
           if (job.op === 'discover') return { ok: true, durationMs: elapsed(), tools: await session.discoverTools() };
-          if (!job.tool) throw new AdapterError('TOOL_NOT_FOUND', 'Araç bilgisi eksik.');
+          if (!job.tool) throw new AdapterError('TOOL_NOT_FOUND', 'The tool details are missing.');
           const result = await session.invokeTool(job.tool, job.input ?? {});
           return {
             ok: true,

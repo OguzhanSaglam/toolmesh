@@ -41,12 +41,12 @@ const ruleSchema = z
     maxPayloadBytes: z.number().int().min(100).max(1_000_000).nullable().default(null),
   })
   .refine((r) => r.effect !== 'allow' || r.agentId !== null || r.toolPattern !== null, {
-    message: 'İzin kuralı en az bir agent veya araç deseni belirtmelidir.',
+    message: 'An allow rule must name at least one agent or tool pattern.',
   })
   .refine(
     (r) => r.effect !== 'limit' || r.ratePerMinute !== null || r.timeoutMs !== null || r.maxPayloadBytes !== null,
     {
-      message: 'Sınır kuralı en az bir sınır değeri içermelidir.',
+      message: 'A limit rule must contain at least one limit.',
     },
   );
 const policyBody = z.object({
@@ -94,11 +94,11 @@ export function governanceRoutes(app: App, context: AppContext) {
     '/tools/:id/invoke',
     {
       schema: {
-        tags: ['Çağrı'],
-        summary: 'Aracı politika denetiminden geçirerek çalıştırır',
+        tags: ['Execution'],
+        summary: 'Runs a tool after policy checks',
         params: idParams,
         body: z.object({
-          agentId: z.uuid().optional().describe('Agent anahtarıyla çağrıda isteğe bağlı, kullanıcı oturumunda zorunlu'),
+          agentId: z.uuid().optional().describe('Optional with an agent key, required with a user session'),
           environment: environment.optional(),
           input: jsonInput,
           idempotencyKey: z.string().min(8).max(200).optional(),
@@ -108,17 +108,17 @@ export function governanceRoutes(app: App, context: AppContext) {
     },
     async (request, reply) => {
       const caller = request.caller;
-      if (!caller) throw new ApiError(401, 'UNAUTHENTICATED', 'Geçerli bir API anahtarı veya oturum gerekiyor.');
+      if (!caller) throw new ApiError(401, 'UNAUTHENTICATED', 'A valid API key or session is required.');
       const { agentId: requested, ...body } = request.body;
       let agentId: string;
       if (caller.kind === 'agent') {
         if (!caller.scopes.includes('tools:invoke'))
-          throw new ApiError(403, 'SCOPE_MISSING', 'Anahtarın araç çağırma kapsamı yok.');
+          throw new ApiError(403, 'SCOPE_MISSING', 'The key does not have the tool invocation scope.');
         if (requested && requested !== caller.id)
-          throw new ApiError(403, 'AGENT_MISMATCH', 'Anahtar başka bir agenta ait.');
+          throw new ApiError(403, 'AGENT_MISMATCH', 'The key belongs to another agent.');
         agentId = caller.id;
       } else {
-        if (!requested) throw new ApiError(400, 'VALIDATION_FAILED', 'agentId gereklidir.');
+        if (!requested) throw new ApiError(400, 'VALIDATION_FAILED', 'agentId is required.');
         const [agent] = await db.select().from(s.agents).where(eq(s.agents.id, requested));
         if (!agent) throw notFound('Agent');
         await requireWorkspace(db, caller, agent.workspaceId, 'operator');
@@ -137,7 +137,7 @@ export function governanceRoutes(app: App, context: AppContext) {
 
   app.get(
     '/policies',
-    { schema: { tags: ['Politikalar'], summary: 'Politikaları kurallarıyla listeler', querystring: workspaceQuery } },
+    { schema: { tags: ['Policies'], summary: 'Lists policies with their rules', querystring: workspaceQuery } },
     async (request) => {
       await requireWorkspace(db, requireUser(request), request.query.workspaceId, 'viewer');
       const rows = await db
@@ -168,15 +168,15 @@ export function governanceRoutes(app: App, context: AppContext) {
       .select({ id: s.agents.id })
       .from(s.agents)
       .where(and(inArray(s.agents.id, ids), eq(s.agents.workspaceId, workspaceId)));
-    if (found.length !== ids.length) throw notFound('Kuraldaki agent');
+    if (found.length !== ids.length) throw notFound('Agent in the rule');
   }
 
   app.post(
     '/policies',
     {
       schema: {
-        tags: ['Politikalar'],
-        summary: 'Politika oluşturur',
+        tags: ['Policies'],
+        summary: 'Creates a policy',
         body: policyBody.extend({ workspaceId: z.uuid() }),
       },
     },
@@ -187,7 +187,7 @@ export function governanceRoutes(app: App, context: AppContext) {
       await assertRuleAgents(values.workspaceId, rules);
       const row = await db.transaction(async (tx) => {
         const [created] = await tx.insert(s.policies).values(values).returning();
-        if (!created) throw new Error('Politika oluşturulamadı.');
+        if (!created) throw new Error('The policy could not be created.');
         await tx.insert(s.policyRules).values(rules.map((rule) => ({ ...rule, policyId: created.id })));
         await audit(tx, user, {
           organizationId: user.organizationId,
@@ -206,7 +206,7 @@ export function governanceRoutes(app: App, context: AppContext) {
 
   async function loadPolicy(id: string, user: ReturnType<typeof requireUser>) {
     const [policy] = await db.select().from(s.policies).where(eq(s.policies.id, id));
-    if (!policy) throw notFound('Politika');
+    if (!policy) throw notFound('Policy');
     await requireWorkspace(db, user, policy.workspaceId, 'admin');
     return policy;
   }
@@ -215,8 +215,8 @@ export function governanceRoutes(app: App, context: AppContext) {
     '/policies/:id',
     {
       schema: {
-        tags: ['Politikalar'],
-        summary: 'Politikayı ve kurallarını değiştirir',
+        tags: ['Policies'],
+        summary: 'Replaces a policy and its rules',
         params: idParams,
         body: policyBody,
       },
@@ -246,7 +246,7 @@ export function governanceRoutes(app: App, context: AppContext) {
 
   app.delete(
     '/policies/:id',
-    { schema: { tags: ['Politikalar'], summary: 'Politikayı siler', params: idParams } },
+    { schema: { tags: ['Policies'], summary: 'Deletes a policy', params: idParams } },
     async (request) => {
       const user = requireUser(request);
       const policy = await loadPolicy(request.params.id, user);
@@ -270,8 +270,8 @@ export function governanceRoutes(app: App, context: AppContext) {
     '/policies/evaluate',
     {
       schema: {
-        tags: ['Politikalar'],
-        summary: 'Aracı çalıştırmadan politika kararını açıklar',
+        tags: ['Policies'],
+        summary: 'Explains the policy decision without running the tool',
         body: z.object({
           agentId: z.uuid(),
           toolId: z.uuid(),
@@ -293,8 +293,8 @@ export function governanceRoutes(app: App, context: AppContext) {
     '/approvals',
     {
       schema: {
-        tags: ['Onaylar'],
-        summary: 'Onay isteklerini listeler',
+        tags: ['Approvals'],
+        summary: 'Lists approval requests',
         querystring: workspaceQuery.extend({
           status: z.enum(['pending', 'approved', 'rejected', 'expired']).optional(),
         }),
@@ -340,8 +340,8 @@ export function governanceRoutes(app: App, context: AppContext) {
     '/approvals/:id/decision',
     {
       schema: {
-        tags: ['Onaylar'],
-        summary: 'İsteği onaylar veya reddeder. Onay sonrası politika yeniden değerlendirilir',
+        tags: ['Approvals'],
+        summary: 'Approves or rejects a request. Policy is evaluated again after approval',
         params: idParams,
         body: z.object({ decision: z.enum(['approve', 'reject']), note: z.string().trim().max(500).default('') }),
         response: { 200: invokeResponse },
@@ -350,7 +350,7 @@ export function governanceRoutes(app: App, context: AppContext) {
     async (request) => {
       const user = requireUser(request);
       const [approval] = await db.select().from(s.approvalRequests).where(eq(s.approvalRequests.id, request.params.id));
-      if (!approval) throw notFound('Onay isteği');
+      if (!approval) throw notFound('Approval request');
       await requireWorkspace(db, user, approval.workspaceId, 'admin');
       return decideApproval(
         context,
@@ -383,8 +383,8 @@ export function governanceRoutes(app: App, context: AppContext) {
     '/executions',
     {
       schema: {
-        tags: ['Çağrı'],
-        summary: 'Çağrı geçmişini imleçle sayfalar',
+        tags: ['Execution'],
+        summary: 'Pages through execution history with a cursor',
         querystring: executionFilters.extend(pageQuery.shape),
       },
     },
@@ -433,13 +433,13 @@ export function governanceRoutes(app: App, context: AppContext) {
   }
   type Loaded = NonNullable<Awaited<ReturnType<typeof loadExecution>>>;
   const replayBlock = ({ execution, tool }: Loaded): string | null => {
-    if (execution.isDemo) return 'Demo kayıtları yeniden çalıştırılamaz.';
+    if (execution.isDemo) return 'Demo records cannot be replayed.';
     if (tool.risk === 'destructive' || tool.risk === 'privileged')
-      return 'Yıkıcı ve ayrıcalıklı işlemler yeniden çalıştırılamaz.';
-    if (!tool.idempotent) return 'Araç idempotent olarak işaretlenmemiş.';
-    if (!execution.finishedAt) return 'Çağrı henüz tamamlanmadı.';
-    if (!execution.input) return 'Bu çağrının girdisi saklanmamış.';
-    if (execution.inputRedacted) return 'Girdideki gizli değerler saklanmadığı için yeniden çalıştırılamaz.';
+      return 'Destructive and privileged operations cannot be replayed.';
+    if (!tool.idempotent) return 'The tool is not marked as idempotent.';
+    if (!execution.finishedAt) return 'The execution has not finished yet.';
+    if (!execution.input) return 'The input of this execution was not stored.';
+    if (execution.inputRedacted) return 'The input contained secrets that are not stored, so it cannot be replayed.';
     return null;
   };
 
@@ -447,16 +447,16 @@ export function governanceRoutes(app: App, context: AppContext) {
     '/executions/:id',
     {
       schema: {
-        tags: ['Çağrı'],
-        summary: 'Çağrı ayrıntısı. Agent anahtarı yalnızca kendi çağrılarını görür',
+        tags: ['Execution'],
+        summary: 'Execution detail. An agent key only sees its own executions',
         params: idParams,
       },
     },
     async (request) => {
       const row = await loadExecution(request.params.id);
-      if (!row) throw notFound('Çağrı');
+      if (!row) throw notFound('Execution');
       if (request.caller?.kind === 'agent') {
-        if (row.execution.agentId !== request.caller.id) throw notFound('Çağrı');
+        if (row.execution.agentId !== request.caller.id) throw notFound('Execution');
       } else await requireWorkspace(db, requireUser(request), row.execution.workspaceId, 'viewer');
       const attempts = await db
         .select()
@@ -493,8 +493,8 @@ export function governanceRoutes(app: App, context: AppContext) {
     '/executions/:id/replay',
     {
       schema: {
-        tags: ['Çağrı'],
-        summary: 'Idempotent çağrıyı yetkiyi yeniden denetleyerek tekrarlar',
+        tags: ['Execution'],
+        summary: 'Repeats an idempotent execution after checking permissions again',
         params: idParams,
         response: { 200: invokeResponse },
       },
@@ -502,7 +502,7 @@ export function governanceRoutes(app: App, context: AppContext) {
     async (request) => {
       const user = requireUser(request);
       const row = await loadExecution(request.params.id);
-      if (!row) throw notFound('Çağrı');
+      if (!row) throw notFound('Execution');
       await requireWorkspace(db, user, row.execution.workspaceId, 'operator');
       const blocked = replayBlock(row);
       if (blocked || !row.execution.input) throw new ApiError(409, 'REPLAY_NOT_ALLOWED', blocked ?? '');
@@ -529,7 +529,7 @@ export function governanceRoutes(app: App, context: AppContext) {
 
   app.get(
     '/analytics/overview',
-    { schema: { tags: ['Analitik'], summary: 'Çağrı ölçümleri', querystring: analyticsQuery } },
+    { schema: { tags: ['Analytics'], summary: 'Execution metrics', querystring: analyticsQuery } },
     async (request) => {
       const q = request.query;
       await requireWorkspace(db, requireUser(request), q.workspaceId, 'viewer');
@@ -638,7 +638,7 @@ export function governanceRoutes(app: App, context: AppContext) {
 
   app.get(
     '/analytics/export.csv',
-    { schema: { tags: ['Analitik'], summary: 'Çağrıları CSV olarak dışa aktarır', querystring: analyticsQuery } },
+    { schema: { tags: ['Analytics'], summary: 'Exports executions as CSV', querystring: analyticsQuery } },
     async (request, reply) => {
       await requireWorkspace(db, requireUser(request), request.query.workspaceId, 'viewer');
       const rows = await db
@@ -674,8 +674,8 @@ export function governanceRoutes(app: App, context: AppContext) {
     '/audit-events',
     {
       schema: {
-        tags: ['Yönetim'],
-        summary: 'Denetim kayıtlarını imleçle sayfalar',
+        tags: ['Administration'],
+        summary: 'Pages through audit events with a cursor',
         querystring: pageQuery.extend({ workspaceId: z.uuid().optional(), action: z.string().max(100).optional() }),
       },
     },
@@ -718,7 +718,7 @@ export function governanceRoutes(app: App, context: AppContext) {
 
   app.get(
     '/webhooks',
-    { schema: { tags: ['Webhooklar'], summary: 'Webhookları listeler', querystring: workspaceQuery } },
+    { schema: { tags: ['Webhooks'], summary: 'Lists webhooks', querystring: workspaceQuery } },
     async (request) => {
       await requireWorkspace(db, requireUser(request), request.query.workspaceId, 'viewer');
       return {
@@ -734,8 +734,8 @@ export function governanceRoutes(app: App, context: AppContext) {
     '/webhooks',
     {
       schema: {
-        tags: ['Webhooklar'],
-        summary: 'Webhook ekler. İmza anahtarı yalnızca bu yanıtta görünür',
+        tags: ['Webhooks'],
+        summary: 'Adds a webhook. The signing secret is only shown in this response',
         body: z.object({
           workspaceId: z.uuid(),
           url: z.url({ protocol: /^https?$/ }),
@@ -764,16 +764,16 @@ export function governanceRoutes(app: App, context: AppContext) {
 
   app.post(
     '/webhooks/:id/test',
-    { schema: { tags: ['Webhooklar'], summary: 'Deneme olayı gönderir', params: idParams } },
+    { schema: { tags: ['Webhooks'], summary: 'Sends a test event', params: idParams } },
     async (request) => {
       const hook = await loadWebhook(request.params.id, requireUser(request));
-      return { data: await deliver(context, hook, 'webhook.test', { message: 'ToolMesh deneme olayı' }) };
+      return { data: await deliver(context, hook, 'webhook.test', { message: 'ToolMesh test event' }) };
     },
   );
 
   app.delete(
     '/webhooks/:id',
-    { schema: { tags: ['Webhooklar'], summary: 'Webhooku siler', params: idParams } },
+    { schema: { tags: ['Webhooks'], summary: 'Deletes a webhook', params: idParams } },
     async (request) => {
       const user = requireUser(request);
       const hook = await loadWebhook(request.params.id, user);
@@ -790,17 +790,21 @@ export function governanceRoutes(app: App, context: AppContext) {
     },
   );
 
-  app.get('/system', { schema: { tags: ['Yönetim'], summary: 'Sürüm ve bileşen sağlığı' } }, async (request) => {
-    requireUser(request);
-    const providers = await db.select().from(s.providers);
-    return {
-      data: {
-        version: '0.2.0',
-        database: true,
-        worker: await workerHealthy(config),
-        ldap: Boolean(config.LDAP_URL),
-        providers,
-      },
-    };
-  });
+  app.get(
+    '/system',
+    { schema: { tags: ['Administration'], summary: 'Version and component health' } },
+    async (request) => {
+      requireUser(request);
+      const providers = await db.select().from(s.providers);
+      return {
+        data: {
+          version: '0.3.0',
+          database: true,
+          worker: await workerHealthy(config),
+          ldap: Boolean(config.LDAP_URL),
+          providers,
+        },
+      };
+    },
+  );
 }

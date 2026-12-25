@@ -62,7 +62,7 @@ docker compose start api
 
 ## Rotating secrets
 
-- **Provider credential:** open the connection and choose *Kimlik bilgisini yenile*.
+- **Provider credential:** open the connection and choose *Replace credential*.
 - **Agent key:** create a new key, switch the agent to it, then revoke the old one.
 - **`WORKER_TOKEN`:** change it and restart the API and worker together.
 - **`CREDENTIAL_ENCRYPTION_KEY`:** there is no automatic re-encryption yet. Change it, restart, then enter each
@@ -70,15 +70,15 @@ docker compose start api
 
 ## Data kept
 
-Executions, approvals and audit events are kept until you delete them from the database. Turning off *Çağrı içeriğini
-sakla* for a workspace stops storing inputs and results for new calls. Approval requests still keep a redacted preview.
+Executions, approvals and audit events are kept until you delete them from the database. Turning off *Store request
+and response content* for a workspace stops storing inputs and results for new calls. Approval requests still keep a redacted preview.
 
 ## Troubleshooting
 
 | Symptom | Cause and fix |
 |---|---|
-| "çıkış engellendi" on a connection | The address is internal. Add its exact `host:port` to the allowlist and restart the worker |
-| "yönlendirme döndürdü" | Redirects are never followed. Enter the final address |
+| "blocked for outbound calls" on a connection | The address is internal. Add its exact `host:port` to the allowlist and restart the worker |
+| "returned a redirect" | Redirects are never followed. Enter the final address |
 | `/health/ready` returns 503 | The response shows whether the database or the worker is down |
 | Sign-in returns to the form | `COOKIE_SECURE=true` needs HTTPS |
 | A tool turned itself off | Its schema changed at the provider. Review and enable it again |

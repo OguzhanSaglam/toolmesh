@@ -48,8 +48,8 @@ export type Config = ReturnType<typeof loadConfig>;
 export function loadConfig(source: Record<string, string | undefined> = process.env) {
   const env = envSchema.parse(source);
   if (env.LDAP_URL?.startsWith('ldap://') && !env.LDAP_STARTTLS && !env.LDAP_ALLOW_PLAINTEXT)
-    throw new Error('Şifresiz LDAP kapalıdır. ldaps:// veya LDAP_STARTTLS=true kullanın.');
+    throw new Error('Unencrypted LDAP is disabled. Use ldaps:// or LDAP_STARTTLS=true.');
   if (env.LDAP_URL && !env.LDAP_REQUIRED_GROUP_DN)
-    throw new Error('LDAP için LDAP_REQUIRED_GROUP_DN zorunludur; aksi halde tüm dizin giriş yapabilir.');
+    throw new Error('LDAP requires LDAP_REQUIRED_GROUP_DN; without it everyone in the directory could sign in.');
   return { ...env, encryptionKey: parseEncryptionKey(env.CREDENTIAL_ENCRYPTION_KEY) };
 }

@@ -51,38 +51,38 @@ interface Policy {
   enabled: boolean;
   rules: Rule[];
 }
-const EFFECT_LABEL = { allow: 'İzin ver', deny: 'Engelle', require_approval: 'Onay iste', limit: 'Sınırla' } as const;
+const EFFECT_LABEL = { allow: 'Allow', deny: 'Block', require_approval: 'Require approval', limit: 'Limit' } as const;
 
 function ruleText(rule: Rule, agents: Agent[]) {
   const scope = [
-    rule.agentId ? `agent ${agents.find((a) => a.id === rule.agentId)?.name ?? 'bilinmiyor'}` : null,
-    rule.toolPattern ? `araç ${rule.toolPattern}` : null,
-    rule.risk ? `risk ${RISK_LABEL[rule.risk].toLocaleLowerCase('tr')}` : null,
-    rule.environment ? `ortam ${ENV_LABEL[rule.environment].toLocaleLowerCase('tr')}` : null,
+    rule.agentId ? `agent ${agents.find((a) => a.id === rule.agentId)?.name ?? 'unknown'}` : null,
+    rule.toolPattern ? `tool ${rule.toolPattern}` : null,
+    rule.risk ? `risk ${RISK_LABEL[rule.risk].toLowerCase()}` : null,
+    rule.environment ? `environment ${ENV_LABEL[rule.environment].toLowerCase()}` : null,
   ].filter(Boolean);
   const limits = [
-    rule.ratePerMinute && `dakikada ${rule.ratePerMinute}`,
+    rule.ratePerMinute && `${rule.ratePerMinute} per minute`,
     rule.timeoutMs && `${rule.timeoutMs} ms`,
-    rule.maxPayloadBytes && `${rule.maxPayloadBytes} bayt`,
+    rule.maxPayloadBytes && `${rule.maxPayloadBytes} bytes`,
   ].filter(Boolean);
   return h(
     'li',
     {},
     h('b', {}, EFFECT_LABEL[rule.effect]),
-    `: ${scope.join(', ') || 'tüm çağrılar'}${limits.length ? ` (en fazla ${limits.join(', ')})` : ''}`,
+    `: ${scope.join(', ') || 'all executions'}${limits.length ? ` (at most ${limits.join(', ')})` : ''}`,
   );
 }
 
 function policyDialog(agents: Agent[], done: () => void, policy?: Policy) {
   const rules = h('div', { class: 'stack' });
   const add = (rule?: Rule) => {
-    const node = h('fieldset', { class: 'panel form', style: 'margin:0' }, h('legend', {}, 'Kural'));
+    const node = h('fieldset', { class: 'panel form', style: 'margin:0' }, h('legend', {}, 'Rule'));
     const any = (label: string, entries: [string, string][]): [string, string][] => [['', label], ...entries];
     node.append(
       h('div', { class: 'form-grid' }, [
         field({
           name: 'effect',
-          label: 'Etki',
+          label: 'Effect',
           type: 'select',
           value: rule?.effect ?? 'deny',
           options: Object.entries(EFFECT_LABEL),
@@ -93,28 +93,28 @@ function policyDialog(agents: Agent[], done: () => void, policy?: Policy) {
           type: 'select',
           value: rule?.agentId ?? '',
           options: any(
-            'Tümü',
+            'All',
             agents.map((a) => [a.id, a.name]),
           ),
         }),
-        field({ name: 'toolPattern', label: 'Araç deseni', value: rule?.toolPattern ?? '', hint: 'Örnek: docs.*' }),
+        field({ name: 'toolPattern', label: 'Tool pattern', value: rule?.toolPattern ?? '', hint: 'Example: docs.*' }),
         field({
           name: 'risk',
           label: 'Risk',
           type: 'select',
           value: rule?.risk ?? '',
-          options: any('Tümü', Object.entries(RISK_LABEL)),
+          options: any('All', Object.entries(RISK_LABEL)),
         }),
         field({
           name: 'environment',
-          label: 'Ortam',
+          label: 'Environment',
           type: 'select',
           value: rule?.environment ?? '',
-          options: any('Tümü', Object.entries(ENV_LABEL)),
+          options: any('All', Object.entries(ENV_LABEL)),
         }),
         field({
           name: 'ratePerMinute',
-          label: 'Dakikada en fazla',
+          label: 'Maximum per minute',
           type: 'number',
           value: rule?.ratePerMinute ?? null,
           min: 1,
@@ -122,7 +122,7 @@ function policyDialog(agents: Agent[], done: () => void, policy?: Policy) {
         }),
         field({
           name: 'timeoutMs',
-          label: 'Süre sınırı (ms)',
+          label: 'Timeout (ms)',
           type: 'number',
           value: rule?.timeoutMs ?? null,
           min: 100,
@@ -130,7 +130,7 @@ function policyDialog(agents: Agent[], done: () => void, policy?: Policy) {
         }),
         field({
           name: 'maxPayloadBytes',
-          label: 'İstek boyutu (bayt)',
+          label: 'Request size (bytes)',
           type: 'number',
           value: rule?.maxPayloadBytes ?? null,
           min: 100,
@@ -140,7 +140,7 @@ function policyDialog(agents: Agent[], done: () => void, policy?: Policy) {
       h(
         'div',
         {},
-        button('Kuralı kaldır', () => node.remove(), { kind: 'danger' }),
+        button('Remove rule', () => node.remove(), { kind: 'danger' }),
       ),
     );
     rules.append(node);
@@ -155,21 +155,21 @@ function policyDialog(agents: Agent[], done: () => void, policy?: Policy) {
       );
     });
   dialog(
-    policy ? 'Politikayı düzenle' : 'Politika oluştur',
+    policy ? 'Edit policy' : 'Create policy',
     (close) =>
       form(
         [
-          { name: 'name', label: 'Politika adı', value: policy?.name ?? '', required: true, minlength: 2 },
-          { name: 'description', label: 'Açıklama', value: policy?.description ?? '' },
-          { name: 'enabled', label: 'Etkin', type: 'checkbox', value: policy?.enabled ?? true },
+          { name: 'name', label: 'Policy name', value: policy?.name ?? '', required: true, minlength: 2 },
+          { name: 'description', label: 'Description', value: policy?.description ?? '' },
+          { name: 'enabled', label: 'Enabled', type: 'checkbox', value: policy?.enabled ?? true },
           rules,
           h(
             'div',
             {},
-            button('Kural ekle', () => add()),
+            button('Add rule', () => add()),
           ),
         ],
-        'Kaydet',
+        'Save',
         async (values) => {
           const body = {
             name: values.name,
@@ -177,11 +177,11 @@ function policyDialog(agents: Agent[], done: () => void, policy?: Policy) {
             enabled: values.enabled,
             rules: collect(),
           };
-          if (!body.rules.length) throw new Error('En az bir kural ekleyin.');
+          if (!body.rules.length) throw new Error('Add at least one rule.');
           if (policy) await send('PUT', `/policies/${policy.id}`, body);
           else await send('POST', '/policies', { ...body, workspaceId: state.workspaceId });
           close();
-          toast('Politika kaydedildi');
+          toast('Policy saved');
           done();
         },
       ),
@@ -214,14 +214,14 @@ export function policies() {
                     h(
                       'div',
                       { class: 'row' },
-                      adminButton('Düzenle', () => policyDialog(agents, render, p)),
+                      adminButton('Edit', () => policyDialog(agents, render, p)),
                       adminButton(
-                        'Sil',
+                        'Delete',
                         () =>
                           confirmAction(
-                            'Politika silinsin mi?',
-                            `${p.name} politikasındaki ${p.rules.length} kural hemen kalkar. Bu işlem geri alınamaz.`,
-                            'Politikayı sil',
+                            'Delete this policy?',
+                            `${p.name}: ${p.rules.length} rules stop applying immediately. This cannot be undone.`,
+                            'Delete policy',
                             async () => {
                               await send('DELETE', `/policies/${p.id}`);
                               render();
@@ -244,23 +244,23 @@ export function policies() {
               'div',
               { class: 'panel' },
               empty(
-                'Politika yok',
-                'Yetkisi olmayan her çağrı zaten reddedilir. Ek engel, onay veya sınır için politika ekleyin.',
+                'No policies',
+                'Calls without a grant are already denied. Add a policy for extra blocks, approvals or limits.',
               ),
             );
       }),
     );
-  const create = h('button', { type: 'button', class: 'primary', disabled: !can('admin') }, 'Politika oluştur');
+  const create = h('button', { type: 'button', class: 'primary', disabled: !can('admin') }, 'Create policy');
   render();
   return [
-    heading('Politikalar', 'Varsayılan ret geçerlidir. Engelleme kuralı her zaman izinden üstündür.', create),
+    heading('Policies', 'Everything is denied by default. A block rule always beats an allow rule.', create),
     h(
       'div',
       { class: 'split' },
       body,
       panel(
-        'Politika simülatörü',
-        h('p', { class: 'muted' }, 'Aracı çalıştırmadan kararın nedenini gösterir.'),
+        'Policy simulator',
+        h('p', { class: 'muted' }, 'Shows the reason for a decision without running the tool.'),
         load(() => toolRunner({ mode: 'simulate' })),
       ),
     ),
@@ -274,33 +274,33 @@ export function workspaces(reload: () => Promise<void>) {
     navigate('/workspaces', true);
   };
   const create = () =>
-    dialog('Çalışma alanı oluştur', (close) =>
-      form([{ name: 'name', label: 'Ad', required: true, minlength: 2 }], 'Oluştur', async (values) => {
+    dialog('Create workspace', (close) =>
+      form([{ name: 'name', label: 'Name', required: true, minlength: 2 }], 'Create', async (values) => {
         await send('POST', '/workspaces', values);
         close();
         await refresh();
       }),
     );
   const edit = (w: Workspace) =>
-    dialog('Çalışma alanını düzenle', (close) =>
+    dialog('Edit workspace', (close) =>
       form(
         [
-          { name: 'name', label: 'Ad', value: w.name, required: true, minlength: 2 },
+          { name: 'name', label: 'Name', value: w.name, required: true, minlength: 2 },
           {
             name: 'retainPayloads',
-            label: 'Çağrı içeriğini sakla',
+            label: 'Store request and response content',
             type: 'checkbox',
             value: w.retainPayloads,
-            hint: 'Kapalıysa yalnızca boyut ve durum tutulur. Yeniden çalıştırma da kapanır.',
+            hint: 'When off, only size and status are kept, and executions cannot be replayed.',
           },
           {
             name: 'redactKeys',
-            label: 'Ek hassas alan adları',
+            label: 'Extra sensitive field names',
             value: w.redactKeys.join(', '),
-            hint: 'Virgülle ayırın. Örnek: tcKimlikNo, telefon',
+            hint: 'Separate with commas. Example: nationalId, phone',
           },
         ],
-        'Kaydet',
+        'Save',
         async (values) => {
           await send('PATCH', `/workspaces/${w.id}`, {
             ...values,
@@ -316,19 +316,19 @@ export function workspaces(reload: () => Promise<void>) {
     );
   box.append(
     heading(
-      'Çalışma alanları',
-      'Bağlantıları, agentları ve politikaları birbirinden ayırır.',
-      isOrgAdmin() && button('Çalışma alanı oluştur', create, { kind: 'primary' }),
+      'Workspaces',
+      'Keep connections, agents and policies apart from each other.',
+      isOrgAdmin() && button('Create workspace', create, { kind: 'primary' }),
     ),
     table(
       state.workspaces,
       [
-        { label: 'Ad', cell: (w) => w.name },
-        { label: 'Rolünüz', cell: (w) => ({ admin: 'Yönetici', operator: 'Operatör', viewer: 'İzleyici' })[w.role] },
-        { label: 'İçerik saklama', cell: (w) => (w.retainPayloads ? 'Açık' : 'Kapalı') },
+        { label: 'Name', cell: (w) => w.name },
+        { label: 'Your role', cell: (w) => ({ admin: 'Admin', operator: 'Operator', viewer: 'Viewer' })[w.role] },
+        { label: 'Content storage', cell: (w) => (w.retainPayloads ? 'On' : 'Off') },
         {
-          label: 'Durum',
-          cell: (w) => (w.archivedAt ? tag('Arşivde') : w.id === state.workspaceId ? tag('Seçili') : ''),
+          label: 'Status',
+          cell: (w) => (w.archivedAt ? tag('Archived') : w.id === state.workspaceId ? tag('Selected') : ''),
         },
         {
           label: '',
@@ -336,20 +336,20 @@ export function workspaces(reload: () => Promise<void>) {
             h(
               'div',
               { class: 'row' },
-              w.role === 'admin' && !w.archivedAt && button('Düzenle', () => void edit(w)),
+              w.role === 'admin' && !w.archivedAt && button('Edit', () => void edit(w)),
               isOrgAdmin() &&
                 (w.archivedAt
-                  ? button('Arşivden çıkar', async () => {
+                  ? button('Restore', async () => {
                       await send('PATCH', `/workspaces/${w.id}`, { archived: false });
                       await refresh();
                     })
                   : button(
-                      'Arşivle',
+                      'Archive',
                       () =>
                         confirmAction(
-                          'Çalışma alanı arşivlensin mi?',
-                          `${w.name} içindeki tüm agent çağrıları reddedilir. Kayıtlar korunur ve arşivden çıkarabilirsiniz.`,
-                          'Arşivle',
+                          'Archive this workspace?',
+                          `${w.name}: all agent calls will be denied. Records are kept and you can restore it later.`,
+                          'Archive',
                           async () => {
                             await send('PATCH', `/workspaces/${w.id}`, { archived: true });
                             await refresh();
@@ -360,7 +360,7 @@ export function workspaces(reload: () => Promise<void>) {
             ),
         },
       ],
-      empty('Erişebildiğiniz çalışma alanı yok', 'Bir yöneticiden sizi eklemesini isteyin.'),
+      empty('You have no workspace access', 'Ask an administrator to add you.'),
     ),
   );
   const current = workspace();
@@ -380,27 +380,27 @@ export function workspaces(reload: () => Promise<void>) {
         };
         const candidates = users.filter((u) => u.role === 'member' && !members.some((m) => m.userId === u.id));
         const roles: [string, string][] = [
-          ['viewer', 'İzleyici'],
-          ['operator', 'Operatör'],
-          ['admin', 'Yönetici'],
+          ['viewer', 'Viewer'],
+          ['operator', 'Operator'],
+          ['admin', 'Admin'],
         ];
         return h(
           'div',
           { class: 'split', style: 'grid-template-columns:repeat(auto-fit,minmax(300px,1fr))' },
           panel(
-            `${current.name}: projeler`,
+            `${current.name}: projects`,
             table(
               projects,
               [
-                { label: 'Proje', cell: (p) => p.name },
-                { label: 'Oluşturuldu', cell: (p) => dateTime(p.createdAt) },
+                { label: 'Project', cell: (p) => p.name },
+                { label: 'Created', cell: (p) => dateTime(p.createdAt) },
               ],
-              h('p', { class: 'muted' }, 'Henüz proje yok.'),
+              h('p', { class: 'muted' }, 'No projects yet.'),
             ),
             can('operator') &&
               form(
-                [{ name: 'name', label: 'Yeni proje', required: true, minlength: 2 }],
-                'Proje ekle',
+                [{ name: 'name', label: 'New project', required: true, minlength: 2 }],
+                'Add project',
                 async (values) => {
                   await send('POST', `/workspaces/${current.id}/projects`, values);
                   render();
@@ -408,22 +408,22 @@ export function workspaces(reload: () => Promise<void>) {
               ),
           ),
           panel(
-            `${current.name}: üyeler`,
-            h('p', { class: 'muted small' }, 'Kurum yöneticileri tüm çalışma alanlarına erişir ve burada listelenmez.'),
+            `${current.name}: members`,
+            h('p', { class: 'muted small' }, 'Organization admins can access every workspace and are not listed here.'),
             table(
               members,
               [
                 {
-                  label: 'Üye',
+                  label: 'Member',
                   cell: (m) => h('span', {}, m.name, h('span', { class: 'hint', style: 'display:block' }, m.username)),
                 },
                 {
-                  label: 'Rol',
+                  label: 'Role',
                   cell: (m) => {
                     if (!isOrgAdmin()) return roles.find(([r]) => r === m.role)?.[1] ?? m.role;
                     const control = h(
                       'select',
-                      { 'aria-label': `${m.name} rolü` },
+                      { 'aria-label': `${m.name} role` },
                       roles.map(([value, label]) => h('option', { value, selected: value === m.role }, label)),
                     );
                     control.addEventListener('change', () => void setRole(m.userId, control.value));
@@ -432,10 +432,11 @@ export function workspaces(reload: () => Promise<void>) {
                 },
                 {
                   label: '',
-                  cell: (m) => (isOrgAdmin() ? button('Çıkar', () => setRole(m.userId, null), { kind: 'danger' }) : ''),
+                  cell: (m) =>
+                    isOrgAdmin() ? button('Remove', () => setRole(m.userId, null), { kind: 'danger' }) : '',
                 },
               ],
-              h('p', { class: 'muted' }, 'Henüz üye yok.'),
+              h('p', { class: 'muted' }, 'No members yet.'),
             ),
             isOrgAdmin() &&
               candidates.length > 0 &&
@@ -443,13 +444,13 @@ export function workspaces(reload: () => Promise<void>) {
                 [
                   {
                     name: 'userId',
-                    label: 'Kullanıcı',
+                    label: 'User',
                     type: 'select',
                     options: candidates.map((u) => [u.id, u.name]),
                   },
-                  { name: 'role', label: 'Rol', type: 'select', options: roles },
+                  { name: 'role', label: 'Role', type: 'select', options: roles },
                 ],
-                'Üye ekle',
+                'Add member',
                 (values) => setRole(String(values.userId), String(values.role)),
               ),
           ),
@@ -476,8 +477,8 @@ interface OpenApi {
   >;
 }
 const EVENT_LABEL: Record<(typeof WEBHOOK_EVENTS)[number], string> = {
-  'execution.finished': 'Çağrı tamamlandı',
-  'approval.requested': 'Onay istendi',
+  'execution.finished': 'Execution finished',
+  'approval.requested': 'Approval requested',
 };
 
 export function developer() {
@@ -517,10 +518,10 @@ export function developer() {
         const curl = `curl -X POST '${url}' \\\n  -H "Authorization: Bearer $TOOLMESH_API_KEY" \\\n  -H 'Content-Type: application/json' \\\n  -d '${JSON.stringify({ input })}'`;
         const typescript = `const response = await fetch('${url}', {\n  method: 'POST',\n  headers: {\n    authorization: \`Bearer \${process.env.TOOLMESH_API_KEY}\`,\n    'content-type': 'application/json',\n  },\n  body: JSON.stringify({ input: ${JSON.stringify(input)}, idempotencyKey: crypto.randomUUID() }),\n});\nconst execution = await response.json();\nif (!response.ok) throw new Error(execution.error.message);`;
         const pick = () =>
-          dialog('Hangi agent için?', (close) =>
+          dialog('Which agent?', (close) =>
             form(
               [{ name: 'agentId', label: 'Agent', type: 'select', options: agents.map((a) => [a.id, a.name]) }],
-              'Devam',
+              'Continue',
               async (values) => {
                 close();
                 createKey(String(values.agentId), render);
@@ -528,10 +529,10 @@ export function developer() {
             ),
           );
         const addHook = () =>
-          dialog('Webhook ekle', (close) =>
+          dialog('Add webhook', (close) =>
             form(
               [
-                { name: 'url', label: 'Adres', type: 'url', required: true },
+                { name: 'url', label: 'Address', type: 'url', required: true },
                 ...Object.entries(EVENT_LABEL).map(([name, label]) => ({
                   name,
                   label,
@@ -539,10 +540,10 @@ export function developer() {
                   value: true,
                 })),
               ],
-              'Webhook ekle',
+              'Add webhook',
               async (values) => {
                 const events = Object.keys(EVENT_LABEL).filter((e) => values[e]);
-                if (!events.length) throw new Error('En az bir olay seçin.');
+                if (!events.length) throw new Error('Select at least one event.');
                 const created = await send<{ secret: string }>('POST', '/webhooks', {
                   workspaceId: state.workspaceId,
                   url: values.url,
@@ -550,9 +551,9 @@ export function developer() {
                 });
                 close();
                 secretDialog(
-                  'İmza anahtarı',
+                  'Signing secret',
                   created.secret,
-                  'X-ToolMesh-Signature başlığını doğrulamak için kullanılır ve yalnızca şimdi gösterilir.',
+                  'Use it to verify the X-ToolMesh-Signature header. It is only shown now.',
                   render,
                 );
               },
@@ -561,7 +562,7 @@ export function developer() {
         const groups = new Map<string, HTMLElement[]>();
         for (const [path, methods] of Object.entries(spec.paths))
           for (const [method, operation] of Object.entries(methods)) {
-            const group = operation.tags?.[0] ?? 'Diğer';
+            const group = operation.tags?.[0] ?? 'Other';
             const schema = operation.requestBody?.content?.['application/json']?.schema;
             groups.set(group, [
               ...(groups.get(group) ?? []),
@@ -582,24 +583,22 @@ export function developer() {
                     h(
                       'p',
                       { class: 'small' },
-                      'Parametreler: ',
-                      operation.parameters.map((p) => `${p.name}${p.required ? ' (zorunlu)' : ''}`).join(', '),
+                      'Parameters: ',
+                      operation.parameters.map((p) => `${p.name}${p.required ? ' (required)' : ''}`).join(', '),
                     ),
-                  schema ? json(schema) : h('p', { class: 'small muted' }, 'İstek gövdesi yok.'),
+                  schema ? json(schema) : h('p', { class: 'small muted' }, 'No request body.'),
                 ),
               ),
             ]);
           }
         return [
           panel(
-            'Uç nokta',
+            'Endpoint',
             code(`${location.origin}/api/v1`),
             h(
               'p',
               { class: 'muted' },
-              sample
-                ? `Örnekler ${sample.name} aracını kullanır.`
-                : 'Örnekler için önce bir okuma aracı etkinleştirin.',
+              sample ? `The examples use ${sample.name}.` : 'Enable a read tool to get working examples.',
             ),
           ),
           h(
@@ -612,38 +611,38 @@ export function developer() {
             h(
               'div',
               { class: 'row between' },
-              h('h2', {}, 'API anahtarları'),
-              agents.length > 0 && adminButton('Anahtar üret', pick),
+              h('h2', {}, 'API keys'),
+              agents.length > 0 && adminButton('Create key', pick),
             ),
             table(
               keys,
               [
-                { label: 'Ad', cell: (k) => k.name },
+                { label: 'Name', cell: (k) => k.name },
                 { label: 'Agent', cell: (k) => h('a', { href: `/agents/${k.agentId}` }, k.agentName) },
-                { label: 'Önek', cell: (k) => h('code', {}, `tm_${k.prefix}`) },
-                { label: 'Durum', cell: keyState },
-                { label: 'Son kullanım', cell: (k) => ago(k.lastUsedAt) },
+                { label: 'Prefix', cell: (k) => h('code', {}, `tm_${k.prefix}`) },
+                { label: 'Status', cell: keyState },
+                { label: 'Last used', cell: (k) => ago(k.lastUsedAt) },
                 {
                   label: '',
                   cell: (k) =>
                     !k.revokedAt && can('admin')
-                      ? button('İptal et', () => revokeKey(k, render), { kind: 'danger' })
+                      ? button('Revoke', () => revokeKey(k, render), { kind: 'danger' })
                       : '',
                 },
               ],
-              empty('Anahtar yok', 'Her anahtar tek bir agenta aittir ve yalnızca onun yetkilerini taşır.'),
+              empty('No keys', "Each key belongs to one agent and carries only that agent's permissions."),
             ),
           ),
           panel(
-            h('div', { class: 'row between' }, h('h2', {}, 'Webhooklar'), adminButton('Webhook ekle', addHook)),
+            h('div', { class: 'row between' }, h('h2', {}, 'Webhooks'), adminButton('Add webhook', addHook)),
             table(
               hooks,
               [
-                { label: 'Adres', cell: (w) => w.url },
-                { label: 'Olaylar', cell: (w) => w.events.map((e) => EVENT_LABEL[e]).join(', ') },
+                { label: 'Address', cell: (w) => w.url },
+                { label: 'Events', cell: (w) => w.events.map((e) => EVENT_LABEL[e]).join(', ') },
                 {
-                  label: 'Son gönderim',
-                  cell: (w) => (w.lastStatus ? h('span', {}, `${w.lastStatus}, `, ago(w.lastDeliveredAt)) : 'Yok'),
+                  label: 'Last delivery',
+                  cell: (w) => (w.lastStatus ? h('span', {}, `${w.lastStatus}, `, ago(w.lastDeliveredAt)) : 'None'),
                 },
                 {
                   label: '',
@@ -652,24 +651,24 @@ export function developer() {
                       ? h(
                           'div',
                           { class: 'row' },
-                          button('Dene', async () => {
+                          button('Send test', async () => {
                             const r = await send<{ delivered: boolean; detail: string }>(
                               'POST',
                               `/webhooks/${w.id}/test`,
                             );
                             toast(
-                              r.delivered ? `Gönderildi: ${r.detail}` : `Gönderilemedi: ${r.detail}`,
+                              r.delivered ? `Delivered: ${r.detail}` : `Not delivered: ${r.detail}`,
                               r.delivered ? 'ok' : 'bad',
                             );
                             render();
                           }),
                           button(
-                            'Sil',
+                            'Delete',
                             () =>
                               confirmAction(
-                                'Webhook silinsin mi?',
-                                `${w.url} adresine olay gönderimi durur. Bu işlem geri alınamaz.`,
-                                'Webhooku sil',
+                                'Delete this webhook?',
+                                `${w.url} will no longer receive events. This cannot be undone.`,
+                                'Delete webhook',
                                 async () => {
                                   await send('DELETE', `/webhooks/${w.id}`);
                                   render();
@@ -681,15 +680,15 @@ export function developer() {
                       : '',
                 },
               ],
-              empty('Webhook yok', 'Tamamlanan çağrıları ve onay isteklerini kendi sisteminize iletin.'),
+              empty('No webhooks', 'Send finished executions and approval requests to your own system.'),
             ),
           ),
           panel(
             h(
               'div',
               { class: 'row between' },
-              h('h2', {}, 'API başvurusu'),
-              h('a', { href: '/api/v1/openapi.json', target: '_blank' }, 'OpenAPI belgesi'),
+              h('h2', {}, 'API reference'),
+              h('a', { href: '/api/v1/openapi.json', target: '_blank' }, 'OpenAPI document'),
             ),
             [...groups].map(([group, items]) => h('div', { class: 'stack tight' }, h('h3', {}, group), items)),
           ),
@@ -697,47 +696,47 @@ export function developer() {
       }),
     );
   render();
-  return [heading('Geliştirici', 'Gateway API’sini agentlarınıza bağlayın.'), box];
+  return [heading('Developer', 'Connect your agents to the gateway API.'), box];
 }
 
 const ACTION_LABEL: Record<string, string> = {
-  'auth.login': 'Giriş yaptı',
-  'auth.failed': 'Giriş başarısız',
-  'execution.created': 'Çağrı başlattı',
-  'execution.finished': 'Çağrı tamamlandı',
-  'execution.denied': 'Çağrı reddedildi',
-  'approval.requested': 'Onay istendi',
-  'approval.approved': 'İsteği onayladı',
-  'approval.rejected': 'İsteği reddetti',
-  'connection.created': 'Bağlantı ekledi',
-  'connection.updated': 'Bağlantıyı güncelledi',
-  'connection.disabled': 'Bağlantıyı kapattı',
-  'connection.tested': 'Bağlantıyı sınadı',
-  'connection.discovered': 'Araç keşfetti',
-  'credential.rotated': 'Kimlik bilgisini yeniledi',
-  'credential.removed': 'Kimlik bilgisini sildi',
-  'tool.updated': 'Aracı güncelledi',
-  'agent.created': 'Agent oluşturdu',
-  'agent.updated': 'Agentı güncelledi',
-  'agent.grants_changed': 'Yetkileri değiştirdi',
-  'api_key.created': 'API anahtarı üretti',
-  'api_key.revoked': 'API anahtarını iptal etti',
-  'policy.created': 'Politika oluşturdu',
-  'policy.updated': 'Politikayı güncelledi',
-  'policy.deleted': 'Politikayı sildi',
-  'webhook.created': 'Webhook ekledi',
-  'webhook.deleted': 'Webhooku sildi',
-  'user.created': 'Kullanıcı oluşturdu',
-  'user.updated': 'Kullanıcıyı güncelledi',
-  'user.password_changed': 'Parolasını değiştirdi',
-  'workspace.created': 'Çalışma alanı oluşturdu',
-  'workspace.updated': 'Çalışma alanını güncelledi',
-  'workspace.archived': 'Çalışma alanını arşivledi',
-  'workspace.restored': 'Çalışma alanını arşivden çıkardı',
-  'project.created': 'Proje oluşturdu',
-  'member.updated': 'Üye rolünü değiştirdi',
-  'member.removed': 'Üyeyi çıkardı',
-  'system.seeded': 'Demo verisi yüklendi',
+  'auth.login': 'Signed in',
+  'auth.failed': 'Sign-in failed',
+  'execution.created': 'Started execution',
+  'execution.finished': 'Execution finished',
+  'execution.denied': 'Execution denied',
+  'approval.requested': 'Approval requested',
+  'approval.approved': 'Approved request',
+  'approval.rejected': 'Rejected request',
+  'connection.created': 'Added connection',
+  'connection.updated': 'Updated connection',
+  'connection.disabled': 'Disabled connection',
+  'connection.tested': 'Tested connection',
+  'connection.discovered': 'Discovered tools',
+  'credential.rotated': 'Replaced credential',
+  'credential.removed': 'Removed credential',
+  'tool.updated': 'Updated tool',
+  'agent.created': 'Created agent',
+  'agent.updated': 'Updated agent',
+  'agent.grants_changed': 'Changed grants',
+  'api_key.created': 'Created API key',
+  'api_key.revoked': 'Revoked API key',
+  'policy.created': 'Created policy',
+  'policy.updated': 'Updated policy',
+  'policy.deleted': 'Deleted policy',
+  'webhook.created': 'Added webhook',
+  'webhook.deleted': 'Deleted webhook',
+  'user.created': 'Created user',
+  'user.updated': 'Updated user',
+  'user.password_changed': 'Changed password',
+  'workspace.created': 'Created workspace',
+  'workspace.updated': 'Updated workspace',
+  'workspace.archived': 'Archived workspace',
+  'workspace.restored': 'Restored workspace',
+  'project.created': 'Created project',
+  'member.updated': 'Changed member role',
+  'member.removed': 'Removed member',
+  'system.seeded': 'Loaded demo data',
 };
 interface AuditRow {
   id: string;
@@ -754,11 +753,11 @@ function profileTab(reload: () => Promise<void>) {
   if (!me) return h('div');
   const theme = h(
     'select',
-    { 'aria-label': 'Tema' },
+    { 'aria-label': 'Theme' },
     (
       [
-        ['dark', 'Koyu'],
-        ['light', 'Açık'],
+        ['dark', 'Dark'],
+        ['light', 'On'],
       ] as const
     ).map(([v, l]) => h('option', { value: v, selected: document.documentElement.dataset.theme === v }, l)),
   );
@@ -776,8 +775,8 @@ function profileTab(reload: () => Promise<void>) {
     'div',
     { class: 'split', style: 'grid-template-columns:repeat(auto-fit,minmax(300px,1fr))' },
     panel(
-      'Görünüm ve bildirimler',
-      h('label', { class: 'field' }, 'Tema', theme),
+      'Appearance and notifications',
+      h('label', { class: 'field' }, 'Theme', theme),
       h(
         'label',
         { class: 'check' },
@@ -785,52 +784,52 @@ function profileTab(reload: () => Promise<void>) {
         h(
           'span',
           {},
-          'Bekleyen onay sayısını göster',
-          h('span', { class: 'hint', style: 'display:block' }, 'Bu tercihler yalnızca bu tarayıcıda saklanır.'),
+          'Show the number of pending approvals',
+          h('span', { class: 'hint', style: 'display:block' }, 'These preferences are stored in this browser only.'),
         ),
       ),
     ),
     panel(
-      'Profil',
+      'Profile',
       h('p', { class: 'muted' }, me.username),
       local
         ? form(
-            [{ name: 'name', label: 'Ad', value: me.name, required: true, minlength: 2 }],
-            'Adı kaydet',
+            [{ name: 'name', label: 'Name', value: me.name, required: true, minlength: 2 }],
+            'Save name',
             async (values) => {
               await send('PATCH', '/me', values);
-              toast('Ad kaydedildi');
+              toast('Name saved');
               await reload();
               navigate('/settings', true);
             },
           )
-        : h('p', {}, 'Bu hesap LDAP dizini tarafından yönetiliyor.'),
+        : h('p', {}, 'This account is managed by the LDAP directory.'),
     ),
     local
       ? panel(
-          'Parola',
+          'Password',
           form(
             [
               {
                 name: 'currentPassword',
-                label: 'Mevcut parola',
+                label: 'Current password',
                 type: 'password',
                 required: true,
                 autocomplete: 'current-password',
               },
               {
                 name: 'newPassword',
-                label: 'Yeni parola',
+                label: 'New password',
                 type: 'password',
                 required: true,
                 minlength: 12,
-                hint: 'En az 12 karakter. Diğer oturumlar kapatılır.',
+                hint: 'At least 12 characters. Other sessions will be signed out.',
               },
             ],
-            'Parolayı değiştir',
+            'Change password',
             async (values) => {
               await send('PATCH', '/me', values);
-              toast('Parola değiştirildi');
+              toast('Password changed');
               navigate('/settings', true);
             },
           ),
@@ -848,32 +847,32 @@ function usersTab() {
           await get<
             { id: string; name: string; username: string; role: string; active: boolean; authSource: string }[]
           >('/users');
-        const roleLabel: Record<string, string> = { owner: 'Sahip', admin: 'Yönetici', member: 'Üye' };
+        const roleLabel: Record<string, string> = { owner: 'Owner', admin: 'Admin', member: 'Member' };
         const create = () =>
-          dialog('Kullanıcı oluştur', (close) =>
+          dialog('Create user', (close) =>
             form(
               [
-                { name: 'name', label: 'Ad', required: true, minlength: 2 },
-                { name: 'username', label: 'Kullanıcı adı veya e-posta', required: true, minlength: 3 },
+                { name: 'name', label: 'Name', required: true, minlength: 2 },
+                { name: 'username', label: 'Username or email', required: true, minlength: 3 },
                 {
                   name: 'password',
-                  label: 'İlk parola',
+                  label: 'Initial password',
                   type: 'password',
                   required: true,
                   minlength: 12,
-                  hint: 'En az 12 karakter.',
+                  hint: 'At least 12 characters.',
                 },
                 {
                   name: 'role',
-                  label: 'Rol',
+                  label: 'Role',
                   type: 'select',
                   options: [
-                    ['member', 'Üye'],
-                    ['admin', 'Yönetici'],
+                    ['member', 'Member'],
+                    ['admin', 'Admin'],
                   ],
                 },
               ],
-              'Kullanıcı oluştur',
+              'Create user',
               async (values) => {
                 await send('POST', '/users', values);
                 close();
@@ -885,19 +884,19 @@ function usersTab() {
           h(
             'div',
             { class: 'row between' },
-            h('p', { class: 'muted' }, 'Üyelerin çalışma alanı erişimi Çalışma alanları sayfasından verilir.'),
-            button('Kullanıcı oluştur', () => void create(), { kind: 'primary' }),
+            h('p', { class: 'muted' }, 'Give members workspace access on the Workspaces page.'),
+            button('Create user', () => void create(), { kind: 'primary' }),
           ),
           table(
             users,
             [
               {
-                label: 'Kullanıcı',
+                label: 'User',
                 cell: (u) => h('span', {}, u.name, h('span', { class: 'hint', style: 'display:block' }, u.username)),
               },
-              { label: 'Kaynak', cell: (u) => (u.authSource === 'ldap' ? 'LDAP' : 'Yerel') },
-              { label: 'Rol', cell: (u) => roleLabel[u.role] ?? u.role },
-              { label: 'Durum', cell: (u) => enabled(u.active) },
+              { label: 'Source', cell: (u) => (u.authSource === 'ldap' ? 'LDAP' : 'Local') },
+              { label: 'Role', cell: (u) => roleLabel[u.role] ?? u.role },
+              { label: 'Status', cell: (u) => enabled(u.active) },
               {
                 label: '',
                 cell: (u) => {
@@ -910,27 +909,27 @@ function usersTab() {
                     'div',
                     { class: 'row' },
                     u.authSource === 'local' &&
-                      button(u.role === 'admin' ? 'Üye yap' : 'Yönetici yap', () =>
+                      button(u.role === 'admin' ? 'Make member' : 'Make admin', () =>
                         patch({ role: u.role === 'admin' ? 'member' : 'admin' }),
                       ),
                     u.active
                       ? button(
-                          'Kapat',
+                          'Close',
                           () =>
                             confirmAction(
-                              'Hesap kapatılsın mı?',
-                              `${u.name} hemen oturumdan çıkarılır. Hesabı sonra yeniden açabilirsiniz.`,
-                              'Hesabı kapat',
+                              'Close this account?',
+                              `${u.name} is signed out immediately. You can reopen the account later.`,
+                              'Close account',
                               () => patch({ active: false }),
                             ),
                           { kind: 'danger' },
                         )
-                      : button('Aç', () => patch({ active: true })),
+                      : button('Open', () => patch({ active: true })),
                   );
                 },
               },
             ],
-            empty('Kullanıcı yok', ''),
+            empty('No users', ''),
           ),
         ];
       }),
@@ -953,27 +952,27 @@ function auditTab() {
       table(
         rows,
         [
-          { label: 'Zaman', cell: (r) => dateTime(r.createdAt) },
-          { label: 'Kim', cell: (r) => r.actorName },
-          { label: 'İşlem', cell: (r) => ACTION_LABEL[r.action] ?? r.action },
+          { label: 'Time', cell: (r) => dateTime(r.createdAt) },
+          { label: 'Who', cell: (r) => r.actorName },
+          { label: 'Action', cell: (r) => ACTION_LABEL[r.action] ?? r.action },
           {
-            label: 'Hedef',
+            label: 'Target',
             cell: (r) =>
               r.targetType === 'execution' && r.targetId
-                ? h('a', { href: `/executions/${r.targetId}` }, 'Çağrıyı aç')
-                : String(r.detail.name ?? r.detail.username ?? r.detail.tool ?? r.detail.prefix ?? 'Yok'),
+                ? h('a', { href: `/executions/${r.targetId}` }, 'Open execution')
+                : String(r.detail.name ?? r.detail.username ?? r.detail.tool ?? r.detail.prefix ?? 'None'),
           },
           {
             label: '',
             cell: (r) =>
-              button('Ayrıntı', () => void dialog(ACTION_LABEL[r.action] ?? r.action, () => json(r)), {
+              button('Details', () => void dialog(ACTION_LABEL[r.action] ?? r.action, () => json(r)), {
                 kind: 'ghost',
               }),
           },
         ],
-        empty('Kayıt yok', 'Güvenlikle ilgili işlemler burada görünür.'),
+        empty('No events', 'Security-related actions appear here.'),
       ),
-      ...(more ? [button('Daha fazla göster', async () => list.replaceChildren(...(await next(more))))] : []),
+      ...(more ? [button('Show more', async () => list.replaceChildren(...(await next(more))))] : []),
     ];
   };
   return load(async () => {
@@ -994,22 +993,22 @@ const systemTab = () =>
     const row = (label: string, value: Node | string) => [h('dt', {}, label), h('dd', {}, value)];
     return [
       panel(
-        'Sistem',
+        'System',
         h(
           'dl',
           {},
-          row('Sürüm', system.version),
-          row('Veritabanı', enabled(system.database)),
-          row('Çalıştırma servisi', system.worker ? enabled(true) : h('span', { class: 'chip bad' }, '✕ Ulaşılamıyor')),
-          row('LDAP girişi', enabled(system.ldap)),
+          row('Version', system.version),
+          row('Database', enabled(system.database)),
+          row('Execution worker', system.worker ? enabled(true) : h('span', { class: 'chip bad' }, '✕ Unreachable')),
+          row('LDAP sign-in', enabled(system.ldap)),
         ),
       ),
       table(
         system.providers,
         [
           { label: 'Adapter', cell: (p) => p.name },
-          { label: 'Sürüm', cell: (p) => p.adapterVersion },
-          { label: '', cell: (p) => (p.simulated ? tag('Simülasyon') : '') },
+          { label: 'Version', cell: (p) => p.adapterVersion },
+          { label: '', cell: (p) => (p.simulated ? tag('Simulation') : '') },
         ],
         h('p'),
       ),
@@ -1018,20 +1017,20 @@ const systemTab = () =>
 
 export function settings(tab: string, reload: () => Promise<void>) {
   const tabs: [string, string, boolean][] = [
-    ['profil', 'Profil', true],
-    ['kullanicilar', 'Kullanıcılar', isOrgAdmin()],
-    ['denetim', 'Denetim kaydı', isOrgAdmin()],
-    ['sistem', 'Sistem', true],
+    ['profile', 'Profile', true],
+    ['users', 'Users', isOrgAdmin()],
+    ['audit', 'Audit log', isOrgAdmin()],
+    ['system', 'System', true],
   ];
-  const active = tabs.find(([key, , visible]) => key === tab && visible)?.[0] ?? 'profil';
-  const content = { profil: () => profileTab(reload), kullanicilar: usersTab, denetim: auditTab, sistem: systemTab }[
+  const active = tabs.find(([key, , visible]) => key === tab && visible)?.[0] ?? 'profile';
+  const content = { profile: () => profileTab(reload), users: usersTab, audit: auditTab, system: systemTab }[
     active
   ] as () => HTMLElement;
   return [
-    heading('Ayarlar', state.me?.organization.name ?? ''),
+    heading('Settings', state.me?.organization.name ?? ''),
     h(
       'nav',
-      { class: 'tabs', 'aria-label': 'Ayar bölümleri' },
+      { class: 'tabs', 'aria-label': 'Settings sections' },
       tabs
         .filter(([, , v]) => v)
         .map(([key, label]) =>

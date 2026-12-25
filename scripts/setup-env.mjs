@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 if (existsSync('.env')) {
-  console.log('.env zaten var, değiştirilmedi.');
+  console.log('.env already exists and was not changed.');
   process.exit(0);
 }
 const token = (bytes) => randomBytes(bytes).toString('base64url');
@@ -21,4 +21,4 @@ const content = readFileSync('.env.example', 'utf8').replace(/^([A-Z_]+)=.*$/gm,
   key in values ? `${key}=${values[key]}` : line,
 );
 writeFileSync('.env', content, { mode: 0o600 });
-console.log(`.env oluşturuldu.\nGiriş: admin@toolmesh.local\nParola: ${adminPassword}`);
+console.log(`.env created.\nUser: admin@toolmesh.local\nPassword: ${adminPassword}`);

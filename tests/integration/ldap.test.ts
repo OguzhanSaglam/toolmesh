@@ -5,9 +5,9 @@ import { startStack, type Stack } from './harness.ts';
 
 const BASE = 'dc=example,dc=com';
 const USERS: Record<string, { password: string; groups: string[] }> = {
-  ogretmen: { password: 'dizin-parola-1', groups: [`cn=toolmesh,${BASE}`] },
-  mudur: { password: 'dizin-parola-2', groups: [`cn=toolmesh-admin,${BASE}`] },
-  yabanci: { password: 'dizin-parola-3', groups: [] },
+  teacher: { password: 'directory-password-1', groups: [`cn=toolmesh,${BASE}`] },
+  manager: { password: 'directory-password-2', groups: [`cn=toolmesh-admin,${BASE}`] },
+  outsider: { password: 'directory-password-3', groups: [] },
 };
 const server = ldap.createServer();
 let stack: Stack;
@@ -18,7 +18,8 @@ beforeAll(async () => {
     (req: { dn: { toString(): string }; credentials: string }, res: { end(): void }, next: (e?: Error) => void) => {
       const dn = req.dn.toString().replace(/\s/g, '');
       const uid = /^cn=([^,]+)/i.exec(dn)?.[1] ?? '';
-      const valid = uid === 'servis' ? req.credentials === 'servis-parola' : USERS[uid]?.password === req.credentials;
+      const valid =
+        uid === 'service' ? req.credentials === 'service-password' : USERS[uid]?.password === req.credentials;
       if (!valid) return next(new ldap.InvalidCredentialsError() as unknown as Error);
       res.end();
       return next();
@@ -35,7 +36,7 @@ beforeAll(async () => {
         const attributes = {
           objectclass: ['user'],
           samaccountname: uid,
-          displayName: `Dizin ${uid}`,
+          displayName: `Directory ${uid}`,
           memberOf: user.groups,
         };
         if (req.filter.matches({ ...attributes, sAMAccountName: uid }))
@@ -49,8 +50,8 @@ beforeAll(async () => {
   stack = await startStack({
     LDAP_URL: `ldap://127.0.0.1:${port}`,
     LDAP_ALLOW_PLAINTEXT: 'true',
-    LDAP_BIND_DN: `cn=servis,${BASE}`,
-    LDAP_BIND_PASSWORD: 'servis-parola',
+    LDAP_BIND_DN: `cn=service,${BASE}`,
+    LDAP_BIND_PASSWORD: 'service-password',
     LDAP_BASE_DN: BASE,
     LDAP_REQUIRED_GROUP_DN: `cn=toolmesh,${BASE}`,
     LDAP_ADMIN_GROUP_DN: `cn=toolmesh-admin,${BASE}`,
@@ -64,24 +65,24 @@ afterAll(async () => {
   });
 });
 
-describe('LDAP girişi', () => {
-  it('grup üyesini üye, yönetici grubunu admin olarak açar', async () => {
-    const member = await stack.login('ogretmen', 'dizin-parola-1');
+describe('LDAP sign-in', () => {
+  it('maps group members to member and the admin group to admin', async () => {
+    const member = await stack.login('teacher', 'directory-password-1');
     expect((await member.as('GET', '/me')).body.data).toMatchObject({
       role: 'member',
       authSource: 'ldap',
-      name: 'Dizin ogretmen',
+      name: 'Directory teacher',
     });
     expect((await member.as('GET', '/workspaces')).body.data).toEqual([]);
-    const admin = await stack.login('mudur', 'dizin-parola-2');
+    const admin = await stack.login('manager', 'directory-password-2');
     expect((await admin.as('GET', '/me')).body.data.role).toBe('admin');
   });
-  it('hatalı parola, grup dışı kullanıcı ve filtre enjeksiyonunu reddeder', async () => {
-    expect((await stack.login('ogretmen', 'yanlis')).response.status).toBe(401);
-    expect((await stack.login('yabanci', 'dizin-parola-3')).response.status).toBe(401);
-    expect((await stack.login('*', 'dizin-parola-1')).response.status).toBe(401);
-    expect((await stack.login('ogr*', 'dizin-parola-1')).response.status).toBe(401);
+  it('rejects a wrong password, users outside the groups and filter injection', async () => {
+    expect((await stack.login('teacher', 'wrong')).response.status).toBe(401);
+    expect((await stack.login('outsider', 'directory-password-3')).response.status).toBe(401);
+    expect((await stack.login('*', 'directory-password-1')).response.status).toBe(401);
+    expect((await stack.login('teach*', 'directory-password-1')).response.status).toBe(401);
   });
-  it('yerel hesap çalışmaya devam eder', async () =>
+  it('local accounts keep working', async () =>
     expect((await stack.login('admin@toolmesh.local')).response.status).toBe(200));
 });

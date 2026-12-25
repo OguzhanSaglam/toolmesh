@@ -9,9 +9,9 @@ try {
   if (command === 'migrate') {
     await runMigrations(db, config.MIGRATIONS_DIR);
     await syncProviders(db);
-    console.log('Migration tamamlandı.');
+    console.log('Migrations complete.');
   } else if (command === 'seed') console.log(await seed(db, config));
-  else throw new Error('Kullanım: cli migrate | seed');
+  else throw new Error('Usage: cli migrate | seed');
 } finally {
   await pool.end();
 }

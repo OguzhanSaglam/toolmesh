@@ -12,10 +12,10 @@ function suggestRisk(annotations: { readOnlyHint?: boolean; destructiveHint?: bo
 
 export const mcpAdapter: ProviderAdapter = {
   version: '1.0.0',
-  validateConnection: (config) => (config.endpoint ? [] : ['MCP bağlantısı için uç nokta adresi gereklidir.']),
+  validateConnection: (config) => (config.endpoint ? [] : ['An MCP connection needs an endpoint address.']),
   async connect(context) {
     const endpoint = context.config.endpoint;
-    if (!endpoint) throw new AdapterError('INVALID_ENDPOINT', 'MCP uç nokta adresi eksik.');
+    if (!endpoint) throw new AdapterError('INVALID_ENDPOINT', 'The MCP endpoint address is missing.');
     const client = new Client({ name: 'toolmesh', version: '0.1.0' });
     const transport = new StreamableHTTPClientTransport(new URL(endpoint), {
       fetch: context.fetch,
@@ -52,7 +52,7 @@ export const mcpAdapter: ProviderAdapter = {
       healthCheck: async () => {
         await client.ping(options);
         const server = client.getServerVersion();
-        return { server: server?.name ?? 'bilinmiyor', serverVersion: server?.version ?? null };
+        return { server: server?.name ?? 'unknown', serverVersion: server?.version ?? null };
       },
       discoverTools,
       getToolSchema: async (key) => (await discoverTools()).find((t) => t.key === key)?.inputSchema ?? null,
@@ -61,7 +61,7 @@ export const mcpAdapter: ProviderAdapter = {
         const content = Array.isArray(result.content) ? (result.content as { type: string; text?: string }[]) : [];
         if (result.isError) {
           const text = content.find((c) => c.type === 'text')?.text;
-          throw new AdapterError('PROVIDER_TOOL_ERROR', text?.slice(0, 500) || 'MCP aracı hata döndürdü.');
+          throw new AdapterError('PROVIDER_TOOL_ERROR', text?.slice(0, 500) || 'The MCP tool returned an error.');
         }
         return result.structuredContent ?? { content };
       },

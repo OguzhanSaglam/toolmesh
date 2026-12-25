@@ -107,7 +107,7 @@ export async function request<T>(method: string, path: string, body?: unknown): 
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   } catch {
-    throw new RequestError(0, 'NETWORK', 'Sunucuya ulaşılamıyor. Bağlantınızı denetleyin.', null);
+    throw new RequestError(0, 'NETWORK', 'The server is unreachable. Check your connection.', null);
   }
   const payload = (await response.json().catch(() => null)) as {
     error?: { code: string; message: string; details?: unknown };
@@ -118,7 +118,7 @@ export async function request<T>(method: string, path: string, body?: unknown): 
     throw new RequestError(
       response.status,
       error?.code ?? 'UNKNOWN',
-      error?.message ?? 'İstek tamamlanamadı.',
+      error?.message ?? 'The request could not be completed.',
       error?.details ?? null,
     );
   }

@@ -9,10 +9,10 @@ const { db, pool } = createDb(config.DATABASE_URL);
 const { app, context } = await buildApp(db, config, { logger: true });
 
 const every = (ms: number, label: string, task: () => Promise<unknown>) =>
-  setInterval(() => void task().catch((err: unknown) => app.log.error({ err }, `${label} başarısız`)), ms);
+  setInterval(() => void task().catch((err: unknown) => app.log.error({ err }, `${label} failed`)), ms);
 const timers = [
-  every(30_000, 'Süre denetimi', () => sweep(context)),
-  every(5 * 60_000, 'Bağlantı denetimi', () => checkAllConnections(context)),
+  every(30_000, 'Housekeeping', () => sweep(context)),
+  every(5 * 60_000, 'Connection check', () => checkAllConnections(context)),
 ];
 
 await app.listen({ host: config.API_HOST, port: config.API_PORT });

@@ -19,6 +19,7 @@ import {
   load,
   number,
   panel,
+  plural,
   preciseTime,
   readForm,
   RISK_LABEL,
@@ -56,14 +57,14 @@ interface Overview {
   inventory: { connected: number; connections: number; tools: number };
 }
 const RANGES: [string, string][] = [
-  ['1', 'Son 24 saat'],
-  ['7', 'Son 7 gün'],
-  ['14', 'Son 14 gün'],
-  ['30', 'Son 30 gün'],
-  ['90', 'Son 90 gün'],
+  ['1', 'Last 24 hours'],
+  ['7', 'Last 7 days'],
+  ['14', 'Last 14 days'],
+  ['30', 'Last 30 days'],
+  ['90', 'Last 90 days'],
 ];
 const percent = (value: number | null) =>
-  value === null ? 'Yok' : value.toLocaleString('tr-TR', { style: 'percent', maximumFractionDigits: 1 });
+  value === null ? 'None' : value.toLocaleString('en-GB', { style: 'percent', maximumFractionDigits: 1 });
 const kpis = (items: [string, string][]) =>
   h(
     'section',
@@ -78,9 +79,9 @@ const provenance = (totals: Overview['totals']) =>
         'span',
         { class: 'row small muted' },
         demoTag(),
-        `${number(totals.total)} çağrının ${number(totals.demo)} tanesi örnek`,
+        `${number(totals.total)} executions, ${number(totals.demo)} of them sample data`,
       )
-    : h('span', { class: 'small muted' }, 'Tamamı gerçek çağrı');
+    : h('span', { class: 'small muted' }, 'All real executions');
 const select = (name: string, label: string, options: [string, string][], value = '') =>
   h(
     'select',
@@ -97,7 +98,7 @@ interface Todo {
 
 export function overview() {
   const body = h('div', { class: 'stack', style: 'gap:36px' });
-  const range = select('days', 'Zaman aralığı', RANGES, '7');
+  const range = select('days', 'Time range', RANGES, '7');
   const render = () =>
     body.replaceChildren(
       load(async () => {
@@ -113,9 +114,9 @@ export function overview() {
           ...(pending
             ? [
                 {
-                  text: `${pending} çağrı onayınızı bekliyor`,
+                  text: `${plural(pending, 'execution')} waiting for your approval`,
                   href: '/approvals',
-                  action: 'Onaylara git',
+                  action: 'Go to approvals',
                   tone: 'warn',
                 },
               ]
@@ -123,25 +124,25 @@ export function overview() {
           ...connections
             .filter((c) => ['failed', 'degraded'].includes(c.status))
             .map((c) => ({
-              text: `${c.name} bağlantısında sorun var`,
+              text: `${c.name} has a problem`,
               href: '/connections',
-              action: 'Bağlantıyı incele',
+              action: 'Check connection',
               tone: 'bad',
             })),
           ...connections
             .filter((c) => c.status === 'draft')
             .map((c) => ({
-              text: `${c.name} henüz sınanmadı`,
+              text: `${c.name} has not been tested yet`,
               href: '/connections',
-              action: 'Bağlantıyı sına',
+              action: 'Test connection',
               tone: 'info',
             })),
           ...(waiting.length
             ? [
                 {
-                  text: `${waiting.length} araç inceleme bekliyor`,
+                  text: `${plural(waiting.length, 'tool')} waiting for review`,
                   href: '/catalog?enabled=false',
-                  action: 'Araçları incele',
+                  action: 'Review tools',
                   tone: 'info',
                 },
               ]
@@ -150,22 +151,22 @@ export function overview() {
         return h(
           'div',
           { class: 'stack', style: 'gap:36px' },
-          h('section', { class: 'stack tight', 'aria-label': 'Çağrı akışı' }, provenance(t), flowMap(data.flow)),
+          h('section', { class: 'stack tight', 'aria-label': 'Execution flow' }, provenance(t), flowMap(data.flow)),
           h(
             'div',
             { class: 'split', style: 'gap:36px' },
             panel(
-              'Çağrı hacmi',
+              'Execution volume',
               kpis([
-                ['Toplam çağrı', number(t.total)],
-                ['Durdurulan', number(t.denied)],
-                ['Başarısızlık oranı', percent(t.failureRate)],
-                ['Tipik süre', duration(t.p50)],
+                ['Total executions', number(t.total)],
+                ['Stopped', number(t.denied)],
+                ['Failure rate', percent(t.failureRate)],
+                ['Typical duration', duration(t.p50)],
               ]),
               volumeChart(data.series, data.unit),
             ),
             panel(
-              'Yapılacaklar',
+              'To do',
               todos.length
                 ? h(
                     'ul',
@@ -185,15 +186,15 @@ export function overview() {
                         ),
                       ),
                   )
-                : h('p', { class: 'muted' }, 'Bekleyen iş yok. Tüm bağlantılar çalışıyor.'),
+                : h('p', { class: 'muted' }, 'Nothing is waiting. All connections are working.'),
             ),
           ),
           panel(
             h(
               'div',
               { class: 'row between' },
-              h('h2', {}, 'Son çağrılar'),
-              h('a', { href: '/executions' }, 'Tümünü gör'),
+              h('h2', {}, 'Recent executions'),
+              h('a', { href: '/executions' }, 'View all'),
             ),
             executionTable(recent),
           ),
@@ -204,11 +205,11 @@ export function overview() {
   render();
   return [
     heading(
-      'Genel bakış',
-      'Çağrılar soldan girer, politika kapısından geçer ve sağlayıcılara dağılır.',
+      'Overview',
+      'Calls enter on the left, pass the policy gate and fan out to providers.',
       range,
-      can('admin') && h('a', { class: 'button', href: '/agents?new=1' }, 'Agent oluştur'),
-      can('admin') && h('a', { class: 'button primary', href: '/connections?new=1' }, 'Bağlantı ekle'),
+      can('admin') && h('a', { class: 'button', href: '/agents?new=1' }, 'Create agent'),
+      can('admin') && h('a', { class: 'button primary', href: '/connections?new=1' }, 'Add connection'),
     ),
     body,
   ];
@@ -216,7 +217,7 @@ export function overview() {
 
 export function executions(params: URLSearchParams) {
   const results = h('div', { class: 'stack' });
-  const filters = h('form', { class: 'filters', 'aria-label': 'Filtreler' });
+  const filters = h('form', { class: 'filters', 'aria-label': 'Filters' });
   const run = () => {
     const values = readForm(filters);
     const list = h('div', { class: 'stack' });
@@ -239,8 +240,8 @@ export function executions(params: URLSearchParams) {
       rows.push(...page.data);
       const more = page.nextCursor;
       return [
-        executionTable(rows, empty('Eşleşen çağrı yok', 'Filtreleri değiştirerek yeniden deneyin.')),
-        ...(more ? [button('Daha fazla göster', async () => list.replaceChildren(...(await next(more))))] : []),
+        executionTable(rows, empty('No matching executions', 'Change the filters and try again.')),
+        ...(more ? [button('Show more', async () => list.replaceChildren(...(await next(more))))] : []),
       ];
     };
     results.replaceChildren(
@@ -255,9 +256,9 @@ export function executions(params: URLSearchParams) {
       filters.append(
         select(
           'status',
-          'Durum',
+          'Status',
           [
-            ['', 'Tüm durumlar'],
+            ['', 'All statuses'],
             ...['succeeded', 'failed', 'timed_out', 'denied', 'awaiting_approval', 'running'].map(
               (v): [string, string] => [v, STATUS_LABEL[v] ?? v],
             ),
@@ -267,24 +268,24 @@ export function executions(params: URLSearchParams) {
         select(
           'agentId',
           'Agent',
-          [['', 'Tüm agentlar'], ...agents.map((a): [string, string] => [a.id, a.name])],
+          [['', 'All agents'], ...agents.map((a): [string, string] => [a.id, a.name])],
           params.get('agentId') ?? '',
         ),
         select(
           'toolId',
-          'Araç',
-          [['', 'Tüm araçlar'], ...tools.map((t): [string, string] => [t.id, t.name])],
+          'Tool',
+          [['', 'All tools'], ...tools.map((t): [string, string] => [t.id, t.name])],
           params.get('toolId') ?? '',
         ),
-        select('risk', 'Risk', [['', 'Tüm riskler'], ...Object.entries(RISK_LABEL)]),
-        h('input', { type: 'date', name: 'from', 'aria-label': 'Başlangıç tarihi' }),
-        h('input', { type: 'date', name: 'to', 'aria-label': 'Bitiş tarihi' }),
+        select('risk', 'Risk', [['', 'All risk tiers'], ...Object.entries(RISK_LABEL)]),
+        h('input', { type: 'date', name: 'from', 'aria-label': 'Start date' }),
+        h('input', { type: 'date', name: 'to', 'aria-label': 'End date' }),
       );
       filters.addEventListener('change', run);
       run();
     })
     .catch(run);
-  return [heading('Çağrılar', 'Her çağrının kararı, denemeleri ve sonucu.'), filters, results];
+  return [heading('Executions', 'The decision, attempts and result of every call.'), filters, results];
 }
 
 interface ExecutionDetail extends ExecutionRow {
@@ -322,11 +323,11 @@ export function executionDetail(id: string) {
         ? h(
             'p',
             { class: 'muted' },
-            e.isDemo ? 'Demo kaydında içerik yok.' : 'Yok veya bu çalışma alanında saklanmıyor.',
+            e.isDemo ? 'Demo records have no content.' : 'None, or not stored in this workspace.',
           )
         : json(value);
     return [
-      h('a', { href: '/executions' }, 'Çağrılara dön'),
+      h('a', { href: '/executions' }, 'Back to executions'),
       heading(
         e.toolName,
         h(
@@ -338,19 +339,19 @@ export function executionDetail(id: string) {
           e.isDemo && demoTag(),
         ),
         button(
-          'Yeniden çalıştır',
+          'Replay',
           async () => {
             const result = await request<InvokeResult>('POST', `/executions/${id}/replay`);
-            toast('Çağrı yeniden çalıştırıldı');
+            toast('Execution replayed');
             navigate(`/executions/${result.executionId}`);
           },
           { disabled: !e.replay.allowed || !can('operator'), title: e.replay.reason ?? '' },
         ),
       ),
-      e.replay.reason && h('p', { class: 'small muted' }, `Yeniden çalıştırılamaz: ${e.replay.reason}`),
+      e.replay.reason && h('p', { class: 'small muted' }, `Cannot be replayed: ${e.replay.reason}`),
       e.errorMessage && h('p', { class: 'notice bad' }, h('b', {}, `${e.errorCode}: `), e.errorMessage),
       panel(
-        'Politika kararı',
+        'Policy decision',
         e.decision
           ? h(
               'div',
@@ -358,12 +359,12 @@ export function executionDetail(id: string) {
               h('p', {}, e.decision.explanation, ' ', h('code', { class: 'muted' }, e.decision.reasonCode)),
               gates(e.decision.trace),
             )
-          : h('p', { class: 'muted' }, 'Karar kaydı yok.'),
+          : h('p', { class: 'muted' }, 'No decision recorded.'),
         e.approval &&
           h(
             'div',
             { class: 'row' },
-            'İnsan onayı:',
+            'Human approval:',
             status(e.approval.status),
             e.approval.decidedAt && dateTime(e.approval.decidedAt),
             e.approval.decisionNote && h('span', { class: 'muted' }, e.approval.decisionNote),
@@ -375,47 +376,47 @@ export function executionDetail(id: string) {
         h(
           'div',
           { class: 'stack' },
-          panel('İstek', h('p', { class: 'small muted' }, 'Hassas alanlar gizlenmiştir.'), kept(e.input)),
-          panel('Yanıt', kept(e.result)),
+          panel('Request', h('p', { class: 'small muted' }, 'Sensitive fields are redacted.'), kept(e.input)),
+          panel('Response', kept(e.result)),
           panel(
-            'Denemeler',
+            'Attempts',
             table(
               e.attempts,
               [
                 { label: 'No', cell: (a) => a.number },
-                { label: 'Sonuç', cell: (a) => status(a.ok ? 'succeeded' : 'failed') },
-                { label: 'Süre', cell: (a) => duration(a.durationMs) },
-                { label: 'Hata', cell: (a) => a.errorMessage ?? 'Yok', nowrap: false },
+                { label: 'Result', cell: (a) => status(a.ok ? 'succeeded' : 'failed') },
+                { label: 'Duration', cell: (a) => duration(a.durationMs) },
+                { label: 'Error', cell: (a) => a.errorMessage ?? 'None', nowrap: false },
               ],
-              h('p', { class: 'muted' }, 'Sağlayıcıya istek gönderilmedi.'),
+              h('p', { class: 'muted' }, 'No request was sent to the provider.'),
             ),
           ),
         ),
         panel(
-          'İz bilgisi',
+          'Trace',
           h(
             'dl',
             {},
             Object.entries({
-              İz: h('code', {}, e.traceId),
+              Trace: h('code', {}, e.traceId),
               Agent: h(
                 'a',
                 { href: `/agents/${e.agentName ? (e as unknown as { agentId: string }).agentId : ''}` },
                 e.agentName,
               ),
-              Bağlantı: e.connectionName,
-              'Araç sürümü': `v${e.toolVersion}`,
+              Connection: e.connectionName,
+              'Tool version': `v${e.toolVersion}`,
               Adapter: e.adapterVersion,
-              Oluşturuldu: `${dateTime(e.createdAt)} (${preciseTime(e.createdAt)})`,
-              Başladı: preciseTime(e.startedAt) || 'Başlamadı',
-              Bitti: preciseTime(e.finishedAt) || 'Bitmedi',
-              'Toplam süre': duration(e.durationMs),
-              'İstek boyutu': `${number(e.requestBytes)} bayt`,
-              'Yanıt boyutu': e.responseBytes === null ? 'Yok' : `${number(e.responseBytes)} bayt`,
+              Created: `${dateTime(e.createdAt)} (${preciseTime(e.createdAt)})`,
+              Started: preciseTime(e.startedAt) || 'Not started',
+              Finished: preciseTime(e.finishedAt) || 'Not finished',
+              'Total duration': duration(e.durationMs),
+              'Request size': `${number(e.requestBytes)} bytes`,
+              'Response size': e.responseBytes === null ? 'None' : `${number(e.responseBytes)} bytes`,
             }).flatMap(([label, value]) => [h('dt', {}, label), h('dd', {}, value)]),
             e.replayOf && [
-              h('dt', {}, 'Kaynak çağrı'),
-              h('dd', {}, h('a', { href: `/executions/${e.replayOf}` }, 'Aç')),
+              h('dt', {}, 'Replayed from'),
+              h('dd', {}, h('a', { href: `/executions/${e.replayOf}` }, 'Open')),
             ],
           ),
         ),
@@ -426,8 +427,8 @@ export function executionDetail(id: string) {
 
 export function analytics() {
   const body = h('div', { class: 'stack' });
-  const range = select('days', 'Zaman aralığı', RANGES, '14');
-  const environment = select('environment', 'Ortam', [['', 'Tüm ortamlar'], ...Object.entries(ENV_LABEL)]);
+  const range = select('days', 'Time range', RANGES, '14');
+  const environment = select('environment', 'Environment', [['', 'All environments'], ...Object.entries(ENV_LABEL)]);
   const demo = h('input', { type: 'checkbox', checked: true });
   const parameters = () =>
     query({ days: range.value, environment: environment.value, includeDemo: String(demo.checked) });
@@ -438,28 +439,28 @@ export function analytics() {
         const t = data.totals;
         return [
           kpis([
-            ['Başarılı', number(t.succeeded)],
-            ['Başarısız', number(t.failed)],
-            ['Reddedilen', number(t.denied)],
-            ['Başarısızlık oranı', percent(t.failureRate)],
+            ['Succeeded', number(t.succeeded)],
+            ['Failed', number(t.failed)],
+            ['Denied', number(t.denied)],
+            ['Failure rate', percent(t.failureRate)],
           ]),
           panel(
-            h('div', { class: 'row between' }, h('h2', {}, 'Zamana göre çağrılar'), provenance(t)),
+            h('div', { class: 'row between' }, h('h2', {}, 'Executions over time'), provenance(t)),
             volumeChart(data.series, data.unit),
           ),
           h(
             'div',
             {},
-            h('h2', {}, 'Başarılı çağrıların süresi'),
+            h('h2', {}, 'Duration of successful executions'),
             h(
               'p',
               { class: 'muted small' },
-              'Çağrıların yarısı p50, yüzde 95’i p95, yüzde 99’u p99 değerinden kısa sürdü.',
+              'Half of the executions were faster than p50, 95 percent faster than p95 and 99 percent faster than p99.',
             ),
           ),
           h(
             'section',
-            { class: 'kpis', 'aria-label': 'Süre yüzdelikleri' },
+            { class: 'kpis', 'aria-label': 'Duration percentiles' },
             (
               [
                 ['p50', t.p50],
@@ -479,11 +480,11 @@ export function analytics() {
             'div',
             { class: 'split', style: 'grid-template-columns:repeat(auto-fit,minmax(280px,1fr))' },
             panel(
-              'En çok çağrılan araçlar',
+              'Most used tools',
               barList(data.topTools, (id) => `/executions?toolId=${id}`),
             ),
             panel(
-              'En etkin agentlar',
+              'Most active agents',
               barList(data.topAgents, (id) => `/agents/${id}`),
             ),
           ),
@@ -494,9 +495,9 @@ export function analytics() {
   render();
   return [
     heading(
-      'Analitik',
-      'Kayıtlı çağrılardan hesaplanan ölçümler.',
-      button('CSV indir', () => {
+      'Analytics',
+      'Metrics calculated from recorded executions.',
+      button('Download CSV', () => {
         window.location.assign(`/api/v1/analytics/export.csv${parameters()}`);
       }),
     ),
@@ -505,7 +506,7 @@ export function analytics() {
       { class: 'filters' },
       range,
       environment,
-      h('label', { class: 'check', style: 'align-items:center;flex:none' }, demo, 'Demo verisini dahil et'),
+      h('label', { class: 'check', style: 'align-items:center;flex:none' }, demo, 'Include demo data'),
     ),
     body,
   ];
@@ -531,19 +532,17 @@ interface Approval {
 export function approvals() {
   const body = h('div', { class: 'stack' });
   const decide = (approval: Approval, approve: boolean) =>
-    dialog(approve ? 'İsteği onayla' : 'İsteği reddet', (close) =>
+    dialog(approve ? 'Approve request' : 'Reject request', (close) =>
       form(
         [
           h(
             'p',
             {},
-            approve
-              ? `${approval.toolName} aracı onaydan sonra hemen çalıştırılacak.`
-              : `${approval.toolName} aracı çalıştırılmayacak.`,
+            approve ? `${approval.toolName} runs as soon as you approve it.` : `${approval.toolName} will not run.`,
           ),
-          { name: 'note', label: 'Karar notu', hint: 'İsteğe bağlı. Denetim kaydında görünür.' },
+          { name: 'note', label: 'Decision note', hint: 'Optional. Appears in the audit log.' },
         ],
-        approve ? 'Onayla ve çalıştır' : 'Reddet',
+        approve ? 'Approve and run' : 'Reject',
         async (values) => {
           const result = await request<InvokeResult>('POST', `/approvals/${approval.id}/decision`, {
             decision: approve ? 'approve' : 'reject',
@@ -552,8 +551,8 @@ export function approvals() {
           close();
           render();
           window.dispatchEvent(new Event('toolmesh:approvals'));
-          if (approve) dialog('Çağrı sonucu', () => resultView(result));
-          else toast('İstek reddedildi');
+          if (approve) dialog('Execution result', () => resultView(result));
+          else toast('Request rejected');
         },
       ),
     );
@@ -580,18 +579,18 @@ export function approvals() {
                         h(
                           'div',
                           { class: 'row' },
-                          button('Reddet', () => void decide(a, false), { kind: 'danger' }),
-                          button('Onayla', () => void decide(a, true), { kind: 'primary' }),
+                          button('Reject', () => void decide(a, false), { kind: 'danger' }),
+                          button('Approve', () => void decide(a, true), { kind: 'primary' }),
                         ),
                     ),
                     h(
                       'p',
                       {},
-                      `${a.agentName} istedi, `,
+                      `${a.agentName} requested this `,
                       ago(a.createdAt),
                       '. ',
                       a.reason,
-                      ' Süre sonu: ',
+                      ' Expires ',
                       ago(a.expiresAt),
                       '.',
                     ),
@@ -602,26 +601,26 @@ export function approvals() {
             : h(
                 'div',
                 { class: 'panel' },
-                empty('Bekleyen onay yok', 'Yıkıcı ve ayrıcalıklı araçlar çağrıldığında istek burada bekler.'),
+                empty('No pending approvals', 'Calls to destructive and privileged tools wait here.'),
               ),
-          h('h2', {}, 'Sonuçlanan istekler'),
+          h('h2', {}, 'Closed requests'),
           table(
             done,
             [
-              { label: 'Araç', cell: (a) => h('a', { href: `/executions/${a.executionId}` }, a.toolName) },
+              { label: 'Tool', cell: (a) => h('a', { href: `/executions/${a.executionId}` }, a.toolName) },
               { label: 'Agent', cell: (a) => a.agentName },
-              { label: 'Karar', cell: (a) => status(a.status) },
-              { label: 'Karar veren', cell: (a) => a.decidedByName ?? 'Yok' },
-              { label: 'Not', cell: (a) => a.decisionNote ?? 'Yok', nowrap: false },
-              { label: 'Zaman', cell: (a) => ago(a.decidedAt) },
+              { label: 'Decision', cell: (a) => status(a.status) },
+              { label: 'Decided by', cell: (a) => a.decidedByName ?? 'None' },
+              { label: 'Note', cell: (a) => a.decisionNote ?? 'None', nowrap: false },
+              { label: 'Time', cell: (a) => ago(a.decidedAt) },
             ],
-            h('p', { class: 'muted' }, 'Henüz sonuçlanan istek yok.'),
+            h('p', { class: 'muted' }, 'No closed requests yet.'),
           ),
         ];
       }),
     );
   render();
-  return [heading('Onaylar', 'İnsan kararı bekleyen çağrılar. İçerik onaydan sonra değiştirilemez.'), body];
+  return [heading('Approvals', 'Calls waiting for a human decision. The content cannot change after approval.'), body];
 }
 
 export const pendingCount = async () =>

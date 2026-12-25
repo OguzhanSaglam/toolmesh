@@ -9,12 +9,12 @@ import { seed } from '../../apps/api/src/seed.ts';
 import { buildDemoProvider } from '../../apps/demo-provider/src/server.ts';
 import { buildWorker } from '../../apps/worker/src/server.ts';
 
-export const PASSWORD = 'test-parolasi-123';
+export const PASSWORD = 'test-password-123';
 export const DEMO_TOKEN = 'canary-demo-token-9f3a';
 
 export async function startStack(extraEnv: Record<string, string> = {}) {
   const adminUrl = process.env.TEST_DATABASE_URL;
-  if (!adminUrl) throw new Error('TEST_DATABASE_URL gereklidir.');
+  if (!adminUrl) throw new Error('TEST_DATABASE_URL is required.');
   const database = `toolmesh_test_${randomBytes(4).toString('hex')}`;
   const admin = new pg.Client({ connectionString: adminUrl });
   await admin.connect();

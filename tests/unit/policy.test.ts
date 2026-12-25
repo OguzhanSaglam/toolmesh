@@ -29,29 +29,29 @@ const rule = (values: Partial<PolicyRuleInput>): PolicyRuleInput => ({
 });
 const code = (values: Partial<PolicyInput>) => evaluatePolicy({ ...base, ...values }).reasonCode;
 
-describe('politika motoru', () => {
-  it('yetkili çağrıya izin verir', () => expect(code({})).toBe('ALLOWED'));
-  it('yetki yoksa reddeder', () => expect(code({ grant: null })).toBe('NO_GRANT'));
-  it('engelleme kuralı yetkiyi ve izin kuralını ezer', () => {
+describe('policy engine', () => {
+  it('allows a granted call', () => expect(code({})).toBe('ALLOWED'));
+  it('denies without a grant', () => expect(code({ grant: null })).toBe('NO_GRANT'));
+  it('a block rule beats grants and allow rules', () => {
     expect(code({ rules: [rule({ effect: 'allow', toolPattern: 'docs.*' }), rule({ toolPattern: 'docs.*' })] })).toBe(
       'POLICY_DENIED',
     );
   });
-  it('kapsamsız izin kuralını yetki saymaz', () => {
+  it('an unscoped allow rule is not a grant', () => {
     expect(code({ grant: null, rules: [rule({ effect: 'allow' })] })).toBe('NO_GRANT');
     expect(code({ grant: null, rules: [rule({ effect: 'allow', agentId: 'agent-1' })] })).toBe('ALLOWED');
     expect(code({ grant: null, rules: [rule({ effect: 'allow', agentId: 'agent-2' })] })).toBe('NO_GRANT');
   });
-  it('risk seviyesi yükselen aracı eski yetkiyle çalıştırmaz', () =>
+  it('an old grant does not cover a tool whose risk was raised', () =>
     expect(code({ tool: { ...base.tool, risk: 'write' } })).toBe('GRANT_RISK_EXCEEDED'));
-  it.each(['destructive', 'privileged'] as const)('%s araçlar her zaman onay ister', (risk) => {
+  it.each(['destructive', 'privileged'] as const)('%s tools always need approval', (risk) => {
     const values = { tool: { ...base.tool, risk }, grant: { risk, requireApproval: false } };
     expect(code(values)).toBe('APPROVAL_REQUIRED');
     expect(code({ ...values, approved: true })).toBe('ALLOWED');
   });
-  it('onay, engelleme kuralını aşamaz', () =>
+  it('approval does not override a block rule', () =>
     expect(code({ approved: true, rules: [rule({})] })).toBe('POLICY_DENIED'));
-  it('ortam, durum ve kimlik kapılarını uygular', () => {
+  it('applies environment, status and identity gates', () => {
     expect(code({ callerActive: false })).toBe('CALLER_INACTIVE');
     expect(code({ scopeMatches: false })).toBe('SCOPE_MISMATCH');
     expect(code({ environment: 'production' })).toBe('ENVIRONMENT_MISMATCH');
@@ -60,7 +60,7 @@ describe('politika motoru', () => {
     expect(code({ tool: { ...base.tool, enabled: false } })).toBe('TOOL_DISABLED');
     expect(code({ connection: { status: 'disabled', environment: 'development' } })).toBe('CONNECTION_UNAVAILABLE');
   });
-  it('en düşük sınırı uygular', () => {
+  it('applies the lowest limit', () => {
     expect(code({ usage: { ...base.usage, callsLastMinute: 10 } })).toBe('RATE_LIMITED');
     expect(
       code({ usage: { ...base.usage, callsLastMinute: 3 }, rules: [rule({ effect: 'limit', ratePerMinute: 3 })] }),
@@ -68,7 +68,7 @@ describe('politika motoru', () => {
     expect(code({ usage: { ...base.usage, running: 2 } })).toBe('CONCURRENCY_LIMITED');
     expect(code({ usage: { ...base.usage, payloadBytes: 1001 } })).toBe('PAYLOAD_TOO_LARGE');
   });
-  it('desenleri tam eşleştirir', () => {
+  it('matches patterns exactly', () => {
     expect(matchesPattern('docs.*', 'docs.search')).toBe(true);
     expect(matchesPattern('docs.*', 'mydocs.search')).toBe(false);
     expect(matchesPattern('*.delete', 'records.delete')).toBe(true);

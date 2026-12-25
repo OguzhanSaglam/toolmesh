@@ -44,17 +44,17 @@ export const executionTable = (rows: ExecutionRow[], none?: Node) => {
     rows,
     [
       {
-        label: 'Araç',
+        label: 'Tool',
         cell: (r) =>
           h('span', { class: 'row' }, h('a', { href: `/executions/${r.id}` }, r.toolName), r.isDemo && demoTag()),
       },
       { label: 'Agent', cell: (r) => r.agentName },
-      { label: 'Durum', cell: (r) => status(r.status) },
+      { label: 'Status', cell: (r) => status(r.status) },
       { label: 'Risk', cell: (r) => risk(r.risk) },
-      { label: 'Süre', cell: (r) => h('span', { class: 'num' }, duration(r.durationMs)) },
-      { label: 'Zaman', cell: (r) => ago(r.createdAt) },
+      { label: 'Duration', cell: (r) => h('span', { class: 'num' }, duration(r.durationMs)) },
+      { label: 'Time', cell: (r) => ago(r.createdAt) },
     ],
-    none ?? empty('Henüz çağrı yok', 'Bir agent araç çağırdığında kayıt burada görünür.'),
+    none ?? empty('No executions yet', 'When an agent calls a tool, the record appears here.'),
   );
   if (rows.length) view.classList.add('compact');
   return view;
@@ -68,9 +68,9 @@ export function resultView(result: InvokeResult) {
       'div',
       { class: 'row between' },
       status(result.status),
-      h('a', { href: `/executions/${result.executionId}` }, 'Çağrı ayrıntısını aç'),
+      h('a', { href: `/executions/${result.executionId}` }, 'Open execution details'),
     ),
-    result.approvalRequired && h('p', {}, 'Araç çalıştırılmadı. İstek onay kuyruğuna alındı.'),
+    result.approvalRequired && h('p', {}, 'The tool was not run. The request is waiting for approval.'),
     result.error && h('p', { class: 'error' }, result.error.message),
     result.result !== null && json(result.result),
   );
@@ -83,15 +83,15 @@ export async function toolRunner(options: { mode: 'invoke' | 'simulate'; tool?: 
   ]);
   if (!agents.length)
     return empty(
-      'Önce bir agent gerekiyor',
-      'Araçlar her zaman bir agent adına çalıştırılır.',
-      h('a', { class: 'button', href: '/agents' }, 'Agentlara git'),
+      'You need an agent first',
+      'Tools always run on behalf of an agent.',
+      h('a', { class: 'button', href: '/agents' }, 'Go to agents'),
     );
   if (!tools.length)
     return empty(
-      'Önce bir araç gerekiyor',
-      'Bir bağlantıdan araç keşfedin.',
-      h('a', { class: 'button', href: '/connections' }, 'Bağlantılara git'),
+      'You need a tool first',
+      'Discover tools from a connection.',
+      h('a', { class: 'button', href: '/connections' }, 'Go to connections'),
     );
   const output = h('div', { 'aria-live': 'polite' });
   const fields = form(
@@ -102,14 +102,14 @@ export async function toolRunner(options: { mode: 'invoke' | 'simulate'; tool?: 
         : [
             {
               name: 'toolId',
-              label: 'Araç',
+              label: 'Tool',
               type: 'select' as const,
               options: tools.map((t) => [t.id, `${t.name} (${t.connectionName})`] as [string, string]),
             },
           ]),
-      { name: 'input', label: 'Girdi (JSON)', type: 'textarea', value: '{}' },
+      { name: 'input', label: 'Input (JSON)', type: 'textarea', value: '{}' },
     ],
-    options.mode === 'invoke' ? 'Çalıştır' : 'Kararı göster',
+    options.mode === 'invoke' ? 'Run' : 'Show decision',
     async (values) => {
       const toolId = options.tool?.id ?? String(values.toolId);
       const input = parseJson(String(values.input));
@@ -132,7 +132,7 @@ export async function toolRunner(options: { mode: 'invoke' | 'simulate'; tool?: 
               { class: 'notice bad stack tight' },
               h('b', {}, (error as Error).message),
               issues.map((i) => h('p', { class: 'small mono' }, `${i.path}: ${i.message}`)),
-              h('a', { href: `/executions/${id}` }, 'Kaydı aç'),
+              h('a', { href: `/executions/${id}` }, 'Open record'),
             ),
           );
         }
@@ -143,7 +143,7 @@ export async function toolRunner(options: { mode: 'invoke' | 'simulate'; tool?: 
         '/policies/evaluate',
         { agentId: values.agentId, toolId, input },
       );
-      const label = { allow: 'İzin verilir', deny: 'Reddedilir', approval_required: 'Onay beklenir' }[decision.outcome];
+      const label = { allow: 'Allowed', deny: 'Denied', approval_required: 'Needs approval' }[decision.outcome];
       output.replaceChildren(
         h(
           'div',
@@ -160,7 +160,7 @@ export async function toolRunner(options: { mode: 'invoke' | 'simulate'; tool?: 
             h(
               'div',
               { class: 'notice bad' },
-              h('b', {}, 'Girdi şemaya uymuyor'),
+              h('b', {}, 'The input does not match the schema'),
               issues.map((i) => h('p', { class: 'small mono' }, `${i.path}: ${i.message}`)),
             ),
         ),
@@ -180,44 +180,49 @@ export async function toolRunner(options: { mode: 'invoke' | 'simulate'; tool?: 
 
 export async function testTool(tool: Tool) {
   const content = await toolRunner({ mode: 'invoke', tool });
-  dialog(`${tool.name} aracını sına`, () =>
+  dialog(`Test ${tool.name}`, () =>
     h(
       'div',
       { class: 'stack' },
-      h('p', { class: 'muted' }, 'Çağrı gerçek politika denetiminden geçer ve kaydedilir.'),
+      h('p', { class: 'muted' }, 'The call goes through the real policy checks and is recorded.'),
       content,
     ),
   );
 }
 
 export async function editTool(tool: Tool | ToolDetail, done: () => void) {
-  dialog(`${tool.name} aracını incele`, (close) =>
+  dialog(`Review ${tool.name}`, (close) =>
     form(
       [
         h(
           'p',
           { class: 'muted' },
-          'Risk seviyesini ve tekrar güvenliğini doğrulayın. Sağlayıcının bildirdiği değerler yalnızca öneridir.',
+          'Confirm the risk tier and whether it is safe to repeat. Values reported by the provider are only suggestions.',
         ),
         {
-          ...{ name: 'risk', label: 'Risk seviyesi', type: 'select', value: tool.risk },
+          ...{ name: 'risk', label: 'Risk tier', type: 'select', value: tool.risk },
           options: [
-            ['read', 'Okuma'],
-            ['write', 'Yazma'],
-            ['destructive', 'Yıkıcı (her zaman onay ister)'],
-            ['privileged', 'Ayrıcalıklı (her zaman onay ister)'],
+            ['read', 'Read'],
+            ['write', 'Write'],
+            ['destructive', 'Destructive (always needs approval)'],
+            ['privileged', 'Privileged (always needs approval)'],
           ],
         },
         {
           name: 'idempotent',
-          label: 'Tekrar çalıştırmak güvenli',
+          label: 'Safe to repeat',
           type: 'checkbox',
           value: tool.idempotent,
-          hint: 'Açıksa geçici hatalarda otomatik yeniden denenir.',
+          hint: 'When on, temporary failures are retried automatically.',
         },
-        { name: 'enabled', label: 'Çalışma alanında etkin', type: 'checkbox', value: tool.enabled || !tool.reviewedAt },
+        {
+          name: 'enabled',
+          label: 'Enabled in the workspace',
+          type: 'checkbox',
+          value: tool.enabled || !tool.reviewedAt,
+        },
       ],
-      'Kaydet',
+      'Save',
       async (values) => {
         await send('PATCH', `/catalog/tools/${tool.id}`, values as JsonObject);
         close();

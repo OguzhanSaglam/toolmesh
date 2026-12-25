@@ -43,7 +43,7 @@ export function registryRoutes(app: App, context: AppContext) {
 
   async function loadConnection(user: UserCaller, id: string, role: WorkspaceRole) {
     const [row] = await db.select().from(s.connections).where(eq(s.connections.id, id));
-    if (!row) throw notFound('Bağlantı');
+    if (!row) throw notFound('Connection');
     await requireWorkspace(db, user, row.workspaceId, role);
     return row;
   }
@@ -59,7 +59,7 @@ export function registryRoutes(app: App, context: AppContext) {
       .select()
       .from(s.projects)
       .where(and(eq(s.projects.id, projectId), eq(s.projects.workspaceId, workspaceId)));
-    if (!row) throw notFound('Proje');
+    if (!row) throw notFound('Project');
   }
   const sealCredential = (connectionId: string, credential: Credential) => ({
     connectionId,
@@ -70,7 +70,7 @@ export function registryRoutes(app: App, context: AppContext) {
 
   app.get(
     '/connections',
-    { schema: { tags: ['Bağlantılar'], summary: 'Bağlantıları listeler', querystring: workspaceQuery } },
+    { schema: { tags: ['Connections'], summary: 'Lists connections', querystring: workspaceQuery } },
     async (request) => {
       await requireWorkspace(db, requireUser(request), request.query.workspaceId, 'viewer');
       const rows = await db
@@ -95,8 +95,8 @@ export function registryRoutes(app: App, context: AppContext) {
     '/connections',
     {
       schema: {
-        tags: ['Bağlantılar'],
-        summary: 'Taslak bağlantı oluşturur',
+        tags: ['Connections'],
+        summary: 'Creates a draft connection',
         body: z.object({
           workspaceId: z.uuid(),
           name,
@@ -115,7 +115,7 @@ export function registryRoutes(app: App, context: AppContext) {
       if (problems.length) throw new ApiError(422, 'INVALID_CONFIG', problems.join(' '));
       const row = await db.transaction(async (tx) => {
         const [created] = await tx.insert(s.connections).values(values).returning();
-        if (!created) throw new Error('Bağlantı oluşturulamadı.');
+        if (!created) throw new Error('The connection could not be created.');
         if (credential) await tx.insert(s.credentials).values(sealCredential(created.id, credential));
         await audit(tx, user, {
           organizationId: user.organizationId,
@@ -136,8 +136,8 @@ export function registryRoutes(app: App, context: AppContext) {
     '/connections/:id',
     {
       schema: {
-        tags: ['Bağlantılar'],
-        summary: 'Bağlantıyı günceller. Adres değişirse kayıtlı kimlik bilgisi silinir',
+        tags: ['Connections'],
+        summary: 'Updates a connection. Changing the address deletes the stored credential',
         params: idParams,
         body: z.object({
           name: name.optional(),
@@ -186,8 +186,8 @@ export function registryRoutes(app: App, context: AppContext) {
     '/connections/:id/credential',
     {
       schema: {
-        tags: ['Bağlantılar'],
-        summary: 'Kimlik bilgisini yeniler veya siler. Kayıtlı değer hiçbir zaman geri okunamaz',
+        tags: ['Connections'],
+        summary: 'Replaces or removes the credential. The stored value can never be read back',
         params: idParams,
         body: z.object({ credential: credentialSchema.nullable() }),
       },
@@ -217,12 +217,12 @@ export function registryRoutes(app: App, context: AppContext) {
 
   app.post(
     '/connections/:id/test',
-    { schema: { tags: ['Bağlantılar'], summary: 'Gerçek sağlık denetimi yapar', params: idParams } },
+    { schema: { tags: ['Connections'], summary: 'Runs a real health check', params: idParams } },
     async (request) => {
       const user = requireUser(request);
       const connection = await loadConnection(user, request.params.id, 'operator');
       if (connection.status === 'disabled')
-        throw new ApiError(409, 'CONNECTION_DISABLED', 'Devre dışı bağlantı sınanamaz.');
+        throw new ApiError(409, 'CONNECTION_DISABLED', 'A disabled connection cannot be tested.');
       const outcome = await checkConnection(context, connection);
       await audit(db, user, {
         organizationId: user.organizationId,
@@ -241,8 +241,8 @@ export function registryRoutes(app: App, context: AppContext) {
     '/connections/:id/discover',
     {
       schema: {
-        tags: ['Bağlantılar'],
-        summary: 'Araçları keşfeder. Yeni ve değişen araçlar kapalı gelir',
+        tags: ['Connections'],
+        summary: 'Discovers tools. New and changed tools arrive disabled',
         params: idParams,
       },
     },
@@ -250,7 +250,7 @@ export function registryRoutes(app: App, context: AppContext) {
       const user = requireUser(request);
       const connection = await loadConnection(user, request.params.id, 'admin');
       if (connection.status === 'disabled')
-        throw new ApiError(409, 'CONNECTION_DISABLED', 'Devre dışı bağlantıda keşif yapılamaz.');
+        throw new ApiError(409, 'CONNECTION_DISABLED', 'Tools cannot be discovered on a disabled connection.');
       const outcome = await runJob(config, await connectionJob(db, connection, 'discover'));
       if (!outcome.ok) throw new ApiError(502, outcome.error.code, outcome.error.message);
       const summary = await db.transaction((tx) => importTools(tx, connection, outcome.tools ?? []));
@@ -271,8 +271,8 @@ export function registryRoutes(app: App, context: AppContext) {
     '/catalog/tools',
     {
       schema: {
-        tags: ['Katalog'],
-        summary: 'Araçları listeler. Agent anahtarı yalnızca yetkili olduğu araçları görür',
+        tags: ['Catalog'],
+        summary: 'Lists tools. An agent key only sees the tools it was granted',
         querystring: z.object({
           workspaceId: z.uuid().optional(),
           search: z.string().trim().max(100).optional(),
@@ -291,7 +291,7 @@ export function registryRoutes(app: App, context: AppContext) {
       if (caller?.kind === 'agent') workspaceId = caller.workspaceId;
       else {
         const user = requireUser(request);
-        if (!workspaceId) throw new ApiError(400, 'VALIDATION_FAILED', 'workspaceId gereklidir.');
+        if (!workspaceId) throw new ApiError(400, 'VALIDATION_FAILED', 'workspaceId is required.');
         await requireWorkspace(db, user, workspaceId, 'viewer');
       }
       const like = q.search ? `%${q.search.replace(/[\\%_]/g, '\\$&')}%` : null;
@@ -345,7 +345,7 @@ export function registryRoutes(app: App, context: AppContext) {
 
   app.get(
     '/catalog/tools/:id',
-    { schema: { tags: ['Katalog'], summary: 'Araç ayrıntısı, şemaları ve sürümleri', params: idParams } },
+    { schema: { tags: ['Catalog'], summary: 'Tool detail, schemas and versions', params: idParams } },
     async (request) => {
       const [row] = await db
         .select({
@@ -359,13 +359,13 @@ export function registryRoutes(app: App, context: AppContext) {
         .innerJoin(s.providers, eq(s.providers.type, s.connections.providerType))
         .leftJoin(s.credentials, eq(s.credentials.connectionId, s.connections.id))
         .where(eq(s.tools.id, request.params.id));
-      if (!row) throw notFound('Araç');
+      if (!row) throw notFound('Tool');
       if (request.caller?.kind === 'agent') {
         const [grant] = await db
           .select()
           .from(s.agentToolGrants)
           .where(and(eq(s.agentToolGrants.agentId, request.caller.id), eq(s.agentToolGrants.toolId, row.tool.id)));
-        if (!grant) throw notFound('Araç');
+        if (!grant) throw notFound('Tool');
       } else await requireWorkspace(db, requireUser(request), row.tool.workspaceId, 'viewer');
       const versions = await db
         .select()
@@ -398,8 +398,8 @@ export function registryRoutes(app: App, context: AppContext) {
     '/catalog/tools/:id',
     {
       schema: {
-        tags: ['Katalog'],
-        summary: 'Aracı inceler: etkinleştirir, risk seviyesini ve idempotent durumunu belirler',
+        tags: ['Catalog'],
+        summary: 'Reviews a tool: enables it and sets its risk tier and idempotency',
         params: idParams,
         body: z.object({
           enabled: z.boolean().optional(),
@@ -411,10 +411,10 @@ export function registryRoutes(app: App, context: AppContext) {
     async (request) => {
       const user = requireUser(request);
       const [tool] = await db.select().from(s.tools).where(eq(s.tools.id, request.params.id));
-      if (!tool) throw notFound('Araç');
+      if (!tool) throw notFound('Tool');
       await requireWorkspace(db, user, tool.workspaceId, 'admin');
       if (request.body.enabled && tool.missing)
-        throw new ApiError(409, 'TOOL_MISSING', 'Araç sağlayıcıda artık bulunmuyor.');
+        throw new ApiError(409, 'TOOL_MISSING', 'The provider no longer offers this tool.');
       const [row] = await db
         .update(s.tools)
         .set({ ...request.body, ...(request.body.enabled ? { reviewedAt: new Date() } : {}), updatedAt: new Date() })
@@ -435,7 +435,7 @@ export function registryRoutes(app: App, context: AppContext) {
 
   app.get(
     '/agents',
-    { schema: { tags: ['Agentlar'], summary: 'Agentları listeler', querystring: workspaceQuery } },
+    { schema: { tags: ['Agents'], summary: 'Lists agents', querystring: workspaceQuery } },
     async (request) => {
       await requireWorkspace(db, requireUser(request), request.query.workspaceId, 'viewer');
       const rows = await db
@@ -459,8 +459,8 @@ export function registryRoutes(app: App, context: AppContext) {
     '/agents',
     {
       schema: {
-        tags: ['Agentlar'],
-        summary: 'Agent oluşturur',
+        tags: ['Agents'],
+        summary: 'Creates an agent',
         body: z.object({ workspaceId: z.uuid(), environment, ...agentFields }),
       },
     },
@@ -487,7 +487,7 @@ export function registryRoutes(app: App, context: AppContext) {
 
   app.get(
     '/agents/:id',
-    { schema: { tags: ['Agentlar'], summary: 'Agent, yetkileri ve anahtarları', params: idParams } },
+    { schema: { tags: ['Agents'], summary: 'An agent with its grants and keys', params: idParams } },
     async (request) => {
       const agent = await loadAgent(requireUser(request), request.params.id, 'viewer');
       const grants = await db
@@ -526,8 +526,8 @@ export function registryRoutes(app: App, context: AppContext) {
     '/agents/:id',
     {
       schema: {
-        tags: ['Agentlar'],
-        summary: 'Agentı günceller veya devre dışı bırakır',
+        tags: ['Agents'],
+        summary: 'Updates or disables an agent',
         params: idParams,
         body: agentPatch,
       },
@@ -558,8 +558,8 @@ export function registryRoutes(app: App, context: AppContext) {
     '/agents/:id/tool-grants',
     {
       schema: {
-        tags: ['Agentlar'],
-        summary: 'Agentın araç yetkilerini topluca değiştirir',
+        tags: ['Agents'],
+        summary: 'Replaces all tool grants of an agent',
         params: idParams,
         body: z.object({
           grants: z.array(z.object({ toolId: z.uuid(), requireApproval: z.boolean().default(false) })).max(500),
@@ -577,9 +577,13 @@ export function registryRoutes(app: App, context: AppContext) {
             .innerJoin(s.connections, eq(s.connections.id, s.tools.connectionId))
             .where(and(inArray(s.tools.id, [...wanted.keys()]), eq(s.tools.workspaceId, agent.workspaceId)))
         : [];
-      if (available.length !== wanted.size) throw notFound('Seçilen araçlardan biri');
+      if (available.length !== wanted.size) throw notFound('One of the selected tools was');
       if (available.some((tool) => tool.environment !== agent.environment))
-        throw new ApiError(422, 'ENVIRONMENT_MISMATCH', 'Seçilen araçlardan biri agent ile aynı ortamda değil.');
+        throw new ApiError(
+          422,
+          'ENVIRONMENT_MISMATCH',
+          'One of the selected tools is not in the same environment as the agent.',
+        );
       await db.transaction(async (tx) => {
         await tx.delete(s.agentToolGrants).where(eq(s.agentToolGrants.agentId, agent.id));
         if (available.length)
@@ -610,8 +614,8 @@ export function registryRoutes(app: App, context: AppContext) {
     '/agents/:id/api-keys',
     {
       schema: {
-        tags: ['API anahtarları'],
-        summary: 'Agent anahtarı üretir. Anahtar yalnızca bu yanıtta görünür',
+        tags: ['API keys'],
+        summary: 'Creates an agent key. The key is only shown in this response',
         params: idParams,
         body: z.object({ name, expiresInDays: z.number().int().min(1).max(365).default(90) }),
       },
@@ -645,8 +649,8 @@ export function registryRoutes(app: App, context: AppContext) {
     '/api-keys',
     {
       schema: {
-        tags: ['API anahtarları'],
-        summary: 'Çalışma alanındaki anahtarları listeler',
+        tags: ['API keys'],
+        summary: 'Lists the keys in a workspace',
         querystring: workspaceQuery,
       },
     },
@@ -673,7 +677,7 @@ export function registryRoutes(app: App, context: AppContext) {
 
   app.delete(
     '/api-keys/:id',
-    { schema: { tags: ['API anahtarları'], summary: 'Anahtarı iptal eder', params: idParams } },
+    { schema: { tags: ['API keys'], summary: 'Revokes a key', params: idParams } },
     async (request) => {
       const user = requireUser(request);
       const [row] = await db
@@ -681,7 +685,7 @@ export function registryRoutes(app: App, context: AppContext) {
         .from(s.apiKeys)
         .innerJoin(s.agents, eq(s.agents.id, s.apiKeys.agentId))
         .where(eq(s.apiKeys.id, request.params.id));
-      if (!row) throw notFound('API anahtarı');
+      if (!row) throw notFound('API key');
       await requireWorkspace(db, user, row.workspaceId, 'admin');
       if (!row.key.revokedAt)
         await db.update(s.apiKeys).set({ revokedAt: new Date() }).where(eq(s.apiKeys.id, row.key.id));

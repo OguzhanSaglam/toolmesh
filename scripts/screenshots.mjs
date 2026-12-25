@@ -4,14 +4,14 @@ const base = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4000';
 const browser = await chromium.launch(process.env.E2E_CHROMIUM ? { executablePath: process.env.E2E_CHROMIUM } : {});
 const page = await browser.newPage({
   viewport: { width: 1440, height: 900 },
-  locale: 'tr-TR',
+  locale: 'en-GB',
   timezoneId: 'Europe/Istanbul',
 });
 await page.goto(base);
-await page.getByLabel('Kullanıcı adı veya e-posta').fill('admin@toolmesh.local');
-await page.getByLabel('Parola').fill(process.env.SEED_ADMIN_PASSWORD ?? '');
-await page.getByRole('button', { name: 'Oturum aç' }).click();
-await page.getByRole('heading', { name: 'Genel bakış' }).waitFor();
+await page.getByLabel('Username or email').fill('admin@toolmesh.local');
+await page.getByLabel('Password').fill(process.env.SEED_ADMIN_PASSWORD ?? '');
+await page.getByRole('button', { name: 'Sign in' }).click();
+await page.getByRole('heading', { name: 'Overview' }).waitFor();
 const shot = async (path, name) => {
   await page.goto(base + path);
   await page.locator('main h1').waitFor();

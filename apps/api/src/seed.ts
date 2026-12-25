@@ -14,7 +14,7 @@ import type { Db } from './db.ts';
 import * as s from './schema.ts';
 
 const PROVIDER_NAMES: Record<ProviderType, string> = {
-  mock: 'Yerel mock',
+  mock: 'Local mock',
   mcp_http: 'MCP Streamable HTTP',
   openapi: 'REST / OpenAPI',
 };
@@ -43,7 +43,7 @@ async function discoverMock(): Promise<DiscoveredTool[]> {
   const session = await mockAdapter.connect({
     config: {},
     credential: null,
-    fetch: () => Promise.reject(new Error('Mock ağ kullanmaz.')),
+    fetch: () => Promise.reject(new Error('The mock does not use the network.')),
     signal: new AbortController().signal,
     timeoutMs: 1000,
     attempt: 1,
@@ -54,28 +54,27 @@ async function discoverMock(): Promise<DiscoveredTool[]> {
 export async function seed(db: Db, config: Config): Promise<string> {
   await syncProviders(db);
   const [existing] = await db.select().from(s.organizations).limit(1);
-  if (existing) return 'Veritabanında kurum var; seed atlandı.';
-  if (!config.SEED_ADMIN_PASSWORD)
-    throw new Error('SEED_ADMIN_PASSWORD tanımlı değil. Önce "npm run setup" çalıştırın.');
+  if (existing) return 'The database already has an organization, seeding skipped.';
+  if (!config.SEED_ADMIN_PASSWORD) throw new Error('SEED_ADMIN_PASSWORD is not set. Run "npm run setup" first.');
   const passwordHash = await hashPassword(config.SEED_ADMIN_PASSWORD);
 
   await db.transaction(async (tx) => {
     const one = <T>(rows: T[]): T => {
       const row = rows[0];
-      if (!row) throw new Error('Seed kaydı oluşturulamadı.');
+      if (!row) throw new Error('A seed record could not be created.');
       return row;
     };
     const org = one(await tx.insert(s.organizations).values({ name: 'Acme' }).returning());
     const owner = one(
       await tx
         .insert(s.users)
-        .values({ username: 'admin@toolmesh.local', name: 'Demo Yönetici', passwordHash })
+        .values({ username: 'admin@toolmesh.local', name: 'Demo Admin', passwordHash })
         .returning(),
     );
     const viewer = one(
       await tx
         .insert(s.users)
-        .values({ username: 'viewer@toolmesh.local', name: 'Demo İzleyici', passwordHash })
+        .values({ username: 'viewer@toolmesh.local', name: 'Demo Viewer', passwordHash })
         .returning(),
     );
     await tx.insert(s.memberships).values([
@@ -90,7 +89,7 @@ export async function seed(db: Db, config: Config): Promise<string> {
     );
     await tx.insert(s.workspaceMembers).values({ workspaceId: workspace.id, userId: viewer.id, role: 'viewer' });
     const project = one(
-      await tx.insert(s.projects).values({ workspaceId: workspace.id, name: 'Destek otomasyonu' }).returning(),
+      await tx.insert(s.projects).values({ workspaceId: workspace.id, name: 'Support automation' }).returning(),
     );
     const base = { workspaceId: workspace.id, environment: 'development' as const };
 
@@ -100,7 +99,7 @@ export async function seed(db: Db, config: Config): Promise<string> {
         .values({
           ...base,
           providerType: 'mock',
-          name: 'Yerel mock',
+          name: 'Local mock',
           config: {},
           status: 'connected',
           lastCheckedAt: new Date(),
@@ -145,20 +144,20 @@ export async function seed(db: Db, config: Config): Promise<string> {
           ...base,
           ownerId: owner.id,
           projectId: project.id,
-          name: 'Destek asistanı',
-          description: 'Destek kaydı açar ve kişi bilgisi arar.',
+          name: 'Support assistant',
+          description: 'Opens support tickets and looks up contacts.',
         },
         {
           ...base,
           ownerId: owner.id,
-          name: 'Bilgi asistanı',
-          description: 'Belgelerde arama yapar.',
+          name: 'Knowledge assistant',
+          description: 'Searches documents.',
           ratePerMinute: 120,
         },
       ])
       .returning();
     const [support, knowledge] = agents;
-    if (!support || !knowledge) throw new Error('Seed agentları oluşturulamadı.');
+    if (!support || !knowledge) throw new Error('The seed agents could not be created.');
     const toolRows = await tx
       .select({ tool: s.tools, versionId: s.toolVersions.id })
       .from(s.tools)
@@ -181,8 +180,8 @@ export async function seed(db: Db, config: Config): Promise<string> {
         .insert(s.policies)
         .values({
           workspaceId: workspace.id,
-          name: 'Üretimde yazma koruması',
-          description: 'Üretim ortamında yazma işlemleri onay ister, ayrıcalıklı işlemler kapalıdır.',
+          name: 'Production write protection',
+          description: 'In production, writes need approval and privileged operations are blocked.',
         })
         .returning(),
     );
@@ -195,17 +194,17 @@ export async function seed(db: Db, config: Config): Promise<string> {
     const passed: GateResult[] = (['caller', 'scope', 'agent', 'tool'] as const).map((gate) => ({
       gate,
       outcome: 'pass',
-      detail: 'Geçti (demo).',
+      detail: 'Passed (demo).',
     }));
     const trace = (denied: boolean): GateResult[] =>
       denied
-        ? [...passed, { gate: 'grant', outcome: 'stop', detail: 'Bu agent için bu araca verilmiş bir yetki yok.' }]
+        ? [...passed, { gate: 'grant', outcome: 'stop', detail: 'This agent has no grant for this tool.' }]
         : [
             ...passed,
             ...(['grant', 'deny_rules', 'limits', 'approval'] as const).map((gate): GateResult => ({
               gate,
               outcome: 'pass',
-              detail: 'Geçti (demo).',
+              detail: 'Passed (demo).',
             })),
           ];
     const rows = [];
@@ -239,16 +238,15 @@ export async function seed(db: Db, config: Config): Promise<string> {
           decision: {
             outcome: status === 'denied' ? 'deny' : 'allow',
             reasonCode: status === 'denied' ? 'NO_GRANT' : 'ALLOWED',
-            explanation:
-              status === 'denied' ? 'Bu agent için bu araca verilmiş bir yetki yok.' : 'Tüm kontroller geçti.',
+            explanation: status === 'denied' ? 'This agent has no grant for this tool.' : 'All checks passed.',
             trace: trace(status === 'denied'),
           },
           errorCode: status === 'failed' ? 'PROVIDER_ERROR' : status === 'denied' ? 'NO_GRANT' : null,
           errorMessage:
             status === 'failed'
-              ? 'Demo hata kaydı.'
+              ? 'Demo error record.'
               : status === 'denied'
-                ? 'Bu agent için bu araca verilmiş bir yetki yok.'
+                ? 'This agent has no grant for this tool.'
                 : null,
           attemptCount: status === 'denied' ? 0 : 1,
           durationMs,
@@ -264,11 +262,11 @@ export async function seed(db: Db, config: Config): Promise<string> {
       organizationId: org.id,
       workspaceId: workspace.id,
       actorType: 'system',
-      actorName: 'Sistem',
+      actorName: 'System',
       action: 'system.seeded',
       targetType: 'workspace',
       targetId: workspace.id,
     });
   });
-  return 'Demo verisi oluşturuldu. Kullanıcı: admin@toolmesh.local (parola .env içindeki SEED_ADMIN_PASSWORD).';
+  return 'Demo data created. User: admin@toolmesh.local (password is SEED_ADMIN_PASSWORD in .env).';
 }

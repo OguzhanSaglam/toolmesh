@@ -3,45 +3,45 @@ import { append, h, svg } from './dom.ts';
 import { RequestError } from './state.ts';
 
 export const RISK_LABEL: Record<Risk, string> = {
-  read: 'Okuma',
-  write: 'Yazma',
-  destructive: 'Yıkıcı',
-  privileged: 'Ayrıcalıklı',
+  read: 'Read',
+  write: 'Write',
+  destructive: 'Destructive',
+  privileged: 'Privileged',
 };
 export const ENV_LABEL: Record<Environment, string> = {
-  development: 'Geliştirme',
-  staging: 'Hazırlık',
-  production: 'Üretim',
+  development: 'Development',
+  staging: 'Staging',
+  production: 'Production',
 };
 export const PROVIDER_LABEL: Record<string, string> = {
-  mock: 'Yerel mock',
+  mock: 'Local mock',
   mcp_http: 'MCP',
   openapi: 'REST / OpenAPI',
 };
 export const AUTH_LABEL: Record<string, string> = {
-  bearer: 'Bearer belirteci',
-  header: 'Özel başlık',
-  basic: 'Kullanıcı adı ve parola',
+  bearer: 'Bearer token',
+  header: 'Custom header',
+  basic: 'Username and password',
 };
 export const STATUS_LABEL: Record<string, string> = {
-  queued: 'Kuyrukta',
-  validating: 'Doğrulanıyor',
-  awaiting_approval: 'Onay bekliyor',
-  running: 'Çalışıyor',
-  succeeded: 'Başarılı',
-  failed: 'Başarısız',
-  timed_out: 'Zaman aşımı',
-  cancelled: 'İptal edildi',
-  denied: 'Reddedildi',
-  draft: 'Taslak',
-  testing: 'Sınanıyor',
-  connected: 'Bağlı',
-  degraded: 'Sorunlu',
-  disabled: 'Devre dışı',
-  pending: 'Bekliyor',
-  approved: 'Onaylandı',
-  rejected: 'Reddedildi',
-  expired: 'Süresi doldu',
+  queued: 'Queued',
+  validating: 'Validating',
+  awaiting_approval: 'Awaiting approval',
+  running: 'Running',
+  succeeded: 'Succeeded',
+  failed: 'Failed',
+  timed_out: 'Timed out',
+  cancelled: 'Cancelled',
+  denied: 'Denied',
+  draft: 'Draft',
+  testing: 'Testing',
+  connected: 'Connected',
+  degraded: 'Degraded',
+  disabled: 'Disabled',
+  pending: 'Pending',
+  approved: 'Approved',
+  rejected: 'Denied',
+  expired: 'Expired',
 };
 const STATUS_TONE: Record<string, [string, string]> = {
   succeeded: ['ok', '✓'],
@@ -67,23 +67,24 @@ const chip = (tone: string, icon: string, label: string) =>
   h('span', { class: `chip ${tone}` }, h('span', { 'aria-hidden': 'true' }, icon), label);
 export const status = (value: string) => chip(...(STATUS_TONE[value] ?? ['', '○']), STATUS_LABEL[value] ?? value);
 export const risk = (value: Risk) => chip(...RISK_TONE[value], RISK_LABEL[value]);
-export const enabled = (value: boolean) => (value ? chip('ok', '✓', 'Etkin') : chip('', '○', 'Kapalı'));
+export const enabled = (value: boolean) => (value ? chip('ok', '✓', 'Enabled') : chip('', '○', 'Off'));
 export const tag = (text: string) => h('span', { class: 'tag' }, text);
-export const demoTag = () => tag('Demo verisi');
+export const demoTag = () => tag('Demo data');
 
-const timeFormat = new Intl.DateTimeFormat('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
-const preciseFormat = new Intl.DateTimeFormat('tr-TR', {
+const timeFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+const preciseFormat = new Intl.DateTimeFormat('en-GB', {
   hour: '2-digit',
   minute: '2-digit',
   second: '2-digit',
   fractionalSecondDigits: 3,
 });
-const relative = new Intl.RelativeTimeFormat('tr-TR', { numeric: 'auto' });
-export const number = (value: number) => new Intl.NumberFormat('tr-TR').format(value);
-export const dateTime = (value: string | null | undefined) => (value ? timeFormat.format(new Date(value)) : 'Yok');
+const relative = new Intl.RelativeTimeFormat('en-GB', { numeric: 'auto' });
+export const plural = (count: number, noun: string) => `${number(count)} ${noun}${count === 1 ? '' : 's'}`;
+export const number = (value: number) => new Intl.NumberFormat('en-GB').format(value);
+export const dateTime = (value: string | null | undefined) => (value ? timeFormat.format(new Date(value)) : 'None');
 export const preciseTime = (value: string | null) => (value ? preciseFormat.format(new Date(value)) : '');
 export function ago(value: string | null) {
-  if (!value) return h('span', { class: 'muted' }, 'Hiç');
+  if (!value) return h('span', { class: 'muted' }, 'Never');
   const seconds = (new Date(value).getTime() - Date.now()) / 1000;
   const [amount, unit] =
     Math.abs(seconds) < 3600
@@ -99,17 +100,18 @@ export function ago(value: string | null) {
 }
 export const duration = (ms: number | null | undefined) =>
   ms === null || ms === undefined
-    ? 'Yok'
+    ? 'None'
     : ms < 1000
       ? `${Math.round(ms)} ms`
-      : `${(ms / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} sn`;
+      : `${(ms / 1000).toLocaleString('en-GB', { maximumFractionDigits: 1 })} s`;
 
 export function toast(message: string, tone: 'ok' | 'bad' = 'ok') {
   const node = h('div', { class: `toast ${tone}` }, message);
   document.getElementById('toasts')?.append(node);
   setTimeout(() => node.remove(), 5000);
 }
-export const messageOf = (error: unknown) => (error instanceof Error ? error.message : 'Beklenmeyen bir hata oluştu.');
+export const messageOf = (error: unknown) =>
+  error instanceof Error ? error.message : 'Something went wrong on the server.';
 
 export function button(
   label: string,
@@ -149,16 +151,16 @@ export const empty = (title: string, text: string, action?: Node | null | false)
 export const skeleton = () =>
   h(
     'div',
-    { 'aria-busy': 'true', 'aria-label': 'Yükleniyor' },
+    { 'aria-busy': 'true', 'aria-label': 'Loading' },
     [100, 80, 92, 60].map((width) => h('div', { class: 'skeleton', style: `width:${width}%` })),
   );
 
 export function errorState(error: unknown, retry: () => void) {
   const denied = error instanceof RequestError && error.status === 403;
   return empty(
-    denied ? 'Bu bölüme erişiminiz yok' : 'Veriler yüklenemedi',
+    denied ? 'You do not have access to this section' : 'The data could not be loaded',
     messageOf(error),
-    denied ? null : button('Yeniden dene', retry),
+    denied ? null : button('Try again', retry),
   );
 }
 
@@ -185,7 +187,7 @@ export function table<T>(rows: T[], columns: Column<T>[], none: Node): HTMLEleme
   if (!rows.length) return none as HTMLElement;
   return h(
     'div',
-    { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-label': 'Tablo' },
+    { class: 'table-wrap', tabindex: '0', role: 'region', 'aria-label': 'Table' },
     h(
       'table',
       {},
@@ -227,7 +229,7 @@ export function dialog(
       'header',
       {},
       h('h2', {}, title),
-      h('button', { type: 'button', class: 'ghost', 'aria-label': 'Kapat', onclick: close }, '✕'),
+      h('button', { type: 'button', class: 'ghost', 'aria-label': 'Close', onclick: close }, '✕'),
     ),
     h('div', { class: 'body' }, content(close)),
   );
@@ -257,7 +259,7 @@ export function confirmAction(title: string, impact: string, label: string, acti
           },
           { kind: 'danger' },
         ),
-        button('Vazgeç', close, { kind: 'ghost' }),
+        button('Cancel', close, { kind: 'ghost' }),
       ),
     ),
   );
@@ -361,14 +363,14 @@ export function form(
   return node;
 }
 
-export function code(text: string, label = 'Kopyala') {
+export function code(text: string, label = 'Copy') {
   return h(
     'div',
     { class: 'code' },
     h('pre', { tabindex: '0' }, text),
     button(label, async () => {
       await navigator.clipboard.writeText(text);
-      toast('Kopyalandı');
+      toast('Copied');
     }),
   );
 }
@@ -383,31 +385,31 @@ export function secretDialog(title: string, secret: string, note: string, onClos
         { class: 'stack' },
         h('p', { class: 'notice warn' }, note),
         code(secret),
-        h('div', {}, button('Kopyaladım, kapat', close, { kind: 'primary' })),
+        h('div', {}, button('I copied it, close', close, { kind: 'primary' })),
       ),
     onClose ? { onClose } : {},
   );
 }
 
 const GATE_LABEL: Record<GateName, string> = {
-  caller: 'Kimlik',
-  scope: 'Kapsam',
+  caller: 'Identity',
+  scope: 'Scope',
   agent: 'Agent',
-  tool: 'Araç',
-  grant: 'Yetki',
-  deny_rules: 'Kurallar',
-  limits: 'Sınırlar',
-  approval: 'Onay',
+  tool: 'Tool',
+  grant: 'Grant',
+  deny_rules: 'Rules',
+  limits: 'Limits',
+  approval: 'Approval',
 };
 export function gates(trace: GateResult[]) {
   const names = Object.keys(GATE_LABEL) as GateName[];
   return h(
     'ol',
-    { class: 'gates', 'aria-label': 'Politika kapıları' },
+    { class: 'gates', 'aria-label': 'Policy gates' },
     names.map((name) => {
       const gate = trace.find((g) => g.gate === name);
       const tone = !gate ? 'unreached' : gate.outcome === 'pass' ? 'ok' : gate.outcome === 'stop' ? 'bad' : 'warn';
-      return h('li', { class: tone }, h('b', {}, GATE_LABEL[name]), gate?.detail ?? 'Bu kapıya ulaşılmadı');
+      return h('li', { class: tone }, h('b', {}, GATE_LABEL[name]), gate?.detail ?? 'Not reached');
     }),
   );
 }
@@ -428,7 +430,7 @@ export function sampleInput(schema: JsonObject): JsonObject {
     if (node.type === 'integer' || node.type === 'number') return node.minimum ?? 0;
     if (node.type === 'boolean') return false;
     if (node.type === 'array') return [];
-    return 'örnek';
+    return 'example';
   };
   return build(schema, 0) as JsonObject;
 }
@@ -437,10 +439,10 @@ export function parseJson(text: string): JsonObject {
   try {
     value = JSON.parse(text);
   } catch {
-    throw new Error('Girdi geçerli bir JSON değil.');
+    throw new Error('The input is not valid JSON.');
   }
   if (value === null || typeof value !== 'object' || Array.isArray(value))
-    throw new Error('Girdi bir JSON nesnesi olmalıdır.');
+    throw new Error('The input must be a JSON object.');
   return value as JsonObject;
 }
 
@@ -451,16 +453,16 @@ export interface Point {
   denied: number;
 }
 const SERIES = [
-  ['succeeded', 'Başarılı', 'var(--s1)'],
-  ['failed', 'Başarısız', 'var(--s3)'],
-  ['denied', 'Kapıda durdurulan', 'var(--s2)'],
+  ['succeeded', 'Succeeded', 'var(--s1)'],
+  ['failed', 'Failed', 'var(--s3)'],
+  ['denied', 'Stopped at the gate', 'var(--s2)'],
 ] as const;
 
 export function volumeChart(points: Point[], unit: 'hour' | 'day') {
   const box = h('div', { class: 'chart' });
   const tooltip = h('div', { class: 'tooltip', hidden: true });
   const label = new Intl.DateTimeFormat(
-    'tr-TR',
+    'en-GB',
     unit === 'hour' ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' },
   );
   const above = (p: Point) => p.succeeded + p.failed;
@@ -478,7 +480,7 @@ export function volumeChart(points: Point[], unit: 'hour' | 'day') {
     const bar = Math.min(26, Math.max(2, slot * 0.62));
     const y = (value: number) => low - (value / top) * (low - high);
     const every = Math.ceil(points.length / Math.max(2, Math.floor(width / 90)));
-    const root = svg('svg', { viewBox: `0 0 ${width} 220`, role: 'img', 'aria-label': 'Zamana göre çağrı sayısı' });
+    const root = svg('svg', { viewBox: `0 0 ${width} 220`, role: 'img', 'aria-label': 'Executions over time' });
     for (let value = 0; value <= top; value += step)
       root.append(
         svg('line', { x1: left, x2: width - right, y1: y(value), y2: y(value), stroke: 'var(--line)' }),
@@ -545,14 +547,14 @@ export function volumeChart(points: Point[], unit: 'hour' | 'day') {
     h(
       'details',
       { class: 'small' },
-      h('summary', {}, 'Tablo olarak göster'),
+      h('summary', {}, 'Show as table'),
       table(
         points,
         [
-          { label: 'Zaman', cell: (p) => label.format(new Date(p.bucket)) },
+          { label: 'Time', cell: (p) => label.format(new Date(p.bucket)) },
           ...SERIES.map(([key, name]) => ({ label: name, cell: (p: Point) => number(p[key]) })),
         ],
-        h('p', {}, 'Veri yok'),
+        h('p', {}, 'No data'),
       ),
     ),
   );
@@ -560,7 +562,7 @@ export function volumeChart(points: Point[], unit: 'hour' | 'day') {
 
 export function barList(rows: { id: string; name: string; count: number }[], link: (id: string) => string) {
   const peak = Math.max(1, ...rows.map((r) => r.count));
-  if (!rows.length) return h('p', { class: 'muted' }, 'Bu aralıkta çağrı yok.');
+  if (!rows.length) return h('p', { class: 'muted' }, 'No executions in this range.');
   return h(
     'div',
     { class: 'bars' },

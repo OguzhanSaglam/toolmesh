@@ -128,7 +128,7 @@ export async function simulate(
   request: { agentId: string; toolId: string; environment?: Environment | undefined; input?: JsonObject | undefined },
 ): Promise<{ decision: PolicyDecision; issues: SchemaIssue[] }> {
   const target = await loadTarget(db, request.agentId, request.toolId);
-  if (!target) throw notFound('Agent veya araç');
+  if (!target) throw notFound('Agent or tool');
   const input = request.input;
   const decision = await decide(db, target, {
     environment: request.environment ?? target.agent.environment,
@@ -174,7 +174,7 @@ export async function invokeTool(context: AppContext, request: InvokeRequest): P
         detail: { reasonCode: 'TOOL_NOT_FOUND' },
         requestId: request.requestId,
       });
-    throw notFound('Araç');
+    throw notFound('Tool');
   }
   const environment = request.environment ?? target.agent.environment;
   const requestHash = hashRequest(target, environment, request.input);
@@ -193,7 +193,11 @@ export async function invokeTool(context: AppContext, request: InvokeRequest): P
         .where(and(eq(s.executions.agentId, target.agent.id), eq(s.executions.idempotencyKey, request.idempotencyKey)));
       if (existing) {
         if (existing.requestHash !== requestHash)
-          throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', 'Bu idempotency anahtarı farklı bir istekle kullanılmış.');
+          throw new ApiError(
+            409,
+            'IDEMPOTENCY_CONFLICT',
+            'This idempotency key was already used for a different request.',
+          );
         return { kind: 'existing' as const, execution: existing };
       }
     }
@@ -228,13 +232,14 @@ export async function invokeTool(context: AppContext, request: InvokeRequest): P
         inputRedacted,
         requestBytes,
         errorCode: status === 'denied' ? decision.reasonCode : invalid ? 'INVALID_INPUT' : null,
-        errorMessage: status === 'denied' ? decision.explanation : invalid ? 'Girdi araç şemasına uymuyor.' : null,
+        errorMessage:
+          status === 'denied' ? decision.explanation : invalid ? 'The input does not match the tool schema.' : null,
         startedAt: status === 'running' ? now : null,
         finishedAt: closed ? now : null,
         durationMs: closed ? 0 : null,
       })
       .returning();
-    if (!execution) throw new Error('Execution oluşturulamadı.');
+    if (!execution) throw new Error('The execution could not be created.');
     let approvalId: string | null = null;
     if (status === 'awaiting_approval') {
       const [approval] = await tx
@@ -286,7 +291,10 @@ export async function invokeTool(context: AppContext, request: InvokeRequest): P
     );
   }
   if (created.status === 'failed')
-    throw new ApiError(422, 'INVALID_INPUT', 'Girdi araç şemasına uymuyor.', { executionId: execution.id, issues });
+    throw new ApiError(422, 'INVALID_INPUT', 'The input does not match the tool schema.', {
+      executionId: execution.id,
+      issues,
+    });
   if (created.status === 'awaiting_approval') {
     emitWebhook(context, scope.workspaceId, 'approval.requested', {
       executionId: execution.id,
@@ -372,21 +380,26 @@ export async function decideApproval(
       .from(s.approvalRequests)
       .where(eq(s.approvalRequests.id, approvalId))
       .for('update');
-    if (!approval) throw notFound('Onay isteği');
-    if (approval.status !== 'pending') throw new ApiError(409, 'APPROVAL_CLOSED', 'Bu onay isteği zaten sonuçlanmış.');
-    if (approval.expiresAt <= new Date()) throw new ApiError(409, 'APPROVAL_EXPIRED', 'Onay isteğinin süresi dolmuş.');
+    if (!approval) throw notFound('Approval request');
+    if (approval.status !== 'pending')
+      throw new ApiError(409, 'APPROVAL_CLOSED', 'This approval request is already closed.');
+    if (approval.expiresAt <= new Date())
+      throw new ApiError(409, 'APPROVAL_EXPIRED', 'This approval request has expired.');
     const [execution] = await tx.select().from(s.executions).where(eq(s.executions.id, approval.executionId));
     if (!execution || !approval.sealedInput) throw notFound('Execution');
     await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${execution.agentId}, 0))`);
     const target = await loadTarget(tx, execution.agentId, execution.toolId);
-    if (!target) throw notFound('Araç');
+    if (!target) throw notFound('Tool');
     const input = JSON.parse(open(approval.sealedInput, config.encryptionKey, execution.id)) as JsonObject;
 
     let decision: PolicyDecision | null = null;
     let denial: { code: string; message: string } | null = null;
-    if (!approve) denial = { code: 'APPROVAL_REJECTED', message: 'İstek onaylayan tarafından reddedildi.' };
+    if (!approve) denial = { code: 'APPROVAL_REJECTED', message: 'The approver rejected the request.' };
     else if (hashRequest(target, execution.environment, input) !== approval.requestHash)
-      denial = { code: 'REQUEST_CHANGED', message: 'Araç sürümü onay isteğinden sonra değişmiş; yeni istek gerekli.' };
+      denial = {
+        code: 'REQUEST_CHANGED',
+        message: 'The tool version changed after approval was requested. Send a new request.',
+      };
     else {
       decision = await decide(tx, target, {
         environment: execution.environment,
@@ -447,7 +460,7 @@ export async function sweep(context: AppContext) {
   if (expired.length)
     await db
       .update(s.executions)
-      .set({ status: 'denied', errorCode: 'APPROVAL_EXPIRED', errorMessage: 'Onay süresi doldu.', finishedAt: now })
+      .set({ status: 'denied', errorCode: 'APPROVAL_EXPIRED', errorMessage: 'The approval expired.', finishedAt: now })
       .where(
         and(
           eq(s.executions.status, 'awaiting_approval'),
@@ -459,7 +472,12 @@ export async function sweep(context: AppContext) {
       );
   await db
     .update(s.executions)
-    .set({ status: 'failed', errorCode: 'INTERRUPTED', errorMessage: 'Çalıştırma yarıda kesildi.', finishedAt: now })
+    .set({
+      status: 'failed',
+      errorCode: 'INTERRUPTED',
+      errorMessage: 'The execution was interrupted.',
+      finishedAt: now,
+    })
     .where(
       and(
         inArray(s.executions.status, ['queued', 'running']),

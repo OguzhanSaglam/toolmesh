@@ -26,6 +26,7 @@ import {
   load,
   messageOf,
   panel,
+  plural,
   PROVIDER_LABEL,
   readForm,
   risk,
@@ -66,48 +67,48 @@ interface Discovery {
 
 const envField = (value = 'development'): Field => ({
   name: 'environment',
-  label: 'Ortam',
+  label: 'Environment',
   type: 'select',
   value,
   options: Object.entries(ENV_LABEL),
 });
 const discoveryText = (d: Discovery) =>
-  `${d.added} yeni, ${d.changed} değişen, ${d.unchanged} aynı araç${d.missing ? `, ${d.missing} araç artık yok` : ''}${d.rejected.length ? `, ${d.rejected.length} araç şeması nedeniyle alınmadı` : ''}`;
+  `${d.added} new, ${d.changed} changed, ${d.unchanged} unchanged tools${d.missing ? `, ${d.missing} no longer available` : ''}${d.rejected.length ? `, ${d.rejected.length} rejected because of their schema` : ''}`;
 
 export function catalog(params: URLSearchParams) {
   const results = h('div');
-  const filters = h('form', { class: 'filters', 'aria-label': 'Filtreler' });
+  const filters = h('form', { class: 'filters', 'aria-label': 'Filters' });
   let list = true;
   let timer = 0;
   const option = (value: string, label: string) => h('option', { value }, label);
-  const category = h('select', { name: 'category', 'aria-label': 'Kategori' }, option('', 'Tüm kategoriler'));
+  const category = h('select', { name: 'category', 'aria-label': 'Category' }, option('', 'All categories'));
   filters.append(
     h('input', {
       type: 'search',
       name: 'search',
-      placeholder: 'Ad, açıklama, sağlayıcı veya etiket ara',
-      'aria-label': 'Araç ara',
+      placeholder: 'Search name, description, provider or tag',
+      'aria-label': 'Search tools',
       value: params.get('search') ?? '',
     }),
     category,
     h(
       'select',
-      { name: 'providerType', 'aria-label': 'Sağlayıcı türü' },
-      option('', 'Tüm sağlayıcılar'),
+      { name: 'providerType', 'aria-label': 'Provider type' },
+      option('', 'All providers'),
       Object.entries(PROVIDER_LABEL).map(([v, l]) => option(v, l)),
     ),
     h(
       'select',
       { name: 'risk', 'aria-label': 'Risk' },
-      option('', 'Tüm riskler'),
+      option('', 'All risk tiers'),
       Object.entries(RISK_LABEL).map(([v, l]) => option(v, l)),
     ),
     h(
       'select',
-      { name: 'enabled', 'aria-label': 'Durum' },
-      option('', 'Tüm durumlar'),
-      option('true', 'Etkin'),
-      h('option', { value: 'false', selected: params.get('enabled') === 'false' }, 'İnceleme bekleyen'),
+      { name: 'enabled', 'aria-label': 'Status' },
+      option('', 'All statuses'),
+      option('true', 'Enabled'),
+      h('option', { value: 'false', selected: params.get('enabled') === 'false' }, 'Waiting for review'),
     ),
   );
   const open = (tool: Tool) => () => void toolDialog(tool.id, render);
@@ -115,10 +116,10 @@ export function catalog(params: URLSearchParams) {
     h(
       'div',
       { class: 'row' },
-      button('Ayrıntı', open(tool)),
+      button('Details', open(tool)),
       tool.enabled
-        ? can('operator') && button('Sına', () => testTool(tool), { kind: 'ghost' })
-        : adminButton('İncele ve etkinleştir', () => editTool(tool, render), 'primary'),
+        ? can('operator') && button('Test', () => testTool(tool), { kind: 'ghost' })
+        : adminButton('Review and enable', () => editTool(tool, render), 'primary'),
     );
   const render = () =>
     results.replaceChildren(
@@ -128,9 +129,9 @@ export function catalog(params: URLSearchParams) {
         if (category.options.length === 1)
           category.append(...[...new Set(tools.map((t) => t.category))].sort().map((c) => option(c, c)));
         const none = empty(
-          'Eşleşen araç yok',
-          'Filtreleri değiştirin veya bir bağlantıdan araç keşfedin.',
-          h('a', { class: 'button', href: '/connections' }, 'Bağlantılara git'),
+          'No matching tools',
+          'Change the filters or discover tools from a connection.',
+          h('a', { class: 'button', href: '/connections' }, 'Go to connections'),
         );
         if (!tools.length) return none;
         if (list)
@@ -150,14 +151,14 @@ export function catalog(params: URLSearchParams) {
                   h(
                     'span',
                     { class: 'small muted' },
-                    `${PROVIDER_LABEL[first.providerType]}, ${ENV_LABEL[first.environment].toLocaleLowerCase('tr')}${first.simulated ? ', simülasyon' : ''}, ${first.authType ? (AUTH_LABEL[first.authType] ?? '').toLocaleLowerCase('tr') : 'kimlik doğrulama yok'}`,
+                    `${PROVIDER_LABEL[first.providerType]}, ${ENV_LABEL[first.environment].toLowerCase()}${first.simulated ? ', simulation' : ''}, ${first.authType ? (AUTH_LABEL[first.authType] ?? '').toLowerCase() : 'no authentication'}`,
                   ),
                 ),
                 table(
                   own,
                   [
                     {
-                      label: 'Araç',
+                      label: 'Tool',
                       nowrap: false,
                       cell: (t) =>
                         h(
@@ -167,9 +168,9 @@ export function catalog(params: URLSearchParams) {
                           h('span', { class: 'hint', style: 'display:block' }, t.description),
                         ),
                     },
-                    { label: 'Kategori', cell: (t) => t.category },
+                    { label: 'Category', cell: (t) => t.category },
                     { label: 'Risk', cell: (t) => risk(t.risk) },
-                    { label: 'Durum', cell: (t) => enabled(t.enabled) },
+                    { label: 'Status', cell: (t) => enabled(t.enabled) },
                     { label: '', cell: actions },
                   ],
                   none,
@@ -185,19 +186,19 @@ export function catalog(params: URLSearchParams) {
               'article',
               { class: 'tile' },
               h('div', { class: 'row between' }, h('h3', { class: 'mono' }, t.name), enabled(t.enabled)),
-              h('p', { class: 'muted' }, t.description || 'Açıklama yok.'),
+              h('p', { class: 'muted' }, t.description || 'No description.'),
               h(
                 'div',
                 { class: 'row' },
                 risk(t.risk),
                 tag(t.connectionName),
                 tag(t.category),
-                t.simulated && tag('Simülasyon'),
+                t.simulated && tag('Simulation'),
               ),
               h(
                 'div',
                 { class: 'small muted' },
-                t.authType ? `Kimlik doğrulama: ${AUTH_LABEL[t.authType] ?? t.authType}` : 'Kimlik doğrulama yok',
+                t.authType ? `Authentication: ${AUTH_LABEL[t.authType] ?? t.authType}` : 'No authentication',
               ),
               actions(t),
             ),
@@ -211,14 +212,14 @@ export function catalog(params: URLSearchParams) {
     timer = window.setTimeout(render, 250);
   });
   render();
-  const toggle = h('button', { type: 'button' }, 'Kart görünümü');
+  const toggle = h('button', { type: 'button' }, 'Card view');
   toggle.addEventListener('click', () => {
     list = !list;
-    toggle.textContent = list ? 'Kart görünümü' : 'Liste görünümü';
+    toggle.textContent = list ? 'Card view' : 'List view';
     render();
   });
   return [
-    heading('Araç kataloğu', 'Bağlantılardan keşfedilen tüm araçlar. Yeni araçlar incelenene kadar kapalıdır.', toggle),
+    heading('Tool catalog', 'All tools discovered from your connections. New tools stay off until reviewed.', toggle),
     filters,
     results,
   ];
@@ -232,45 +233,45 @@ async function toolDialog(id: string, refresh: () => void) {
       h(
         'div',
         { class: 'stack' },
-        h('p', {}, tool.description || 'Açıklama yok.'),
+        h('p', {}, tool.description || 'No description.'),
         h(
           'div',
           { class: 'row' },
           enabled(tool.enabled),
           risk(tool.risk),
           tag(ENV_LABEL[tool.environment]),
-          tool.simulated && tag('Simülasyon'),
+          tool.simulated && tag('Simulation'),
           status(tool.connectionStatus),
         ),
         h(
           'dl',
           {},
           Object.entries({
-            Bağlantı: `${tool.connectionName} (${PROVIDER_LABEL[tool.providerType]})`,
-            'Kimlik doğrulama': tool.authType ? (AUTH_LABEL[tool.authType] ?? tool.authType) : 'Yok',
-            Çağrı:
+            Connection: `${tool.connectionName} (${PROVIDER_LABEL[tool.providerType]})`,
+            Authentication: tool.authType ? (AUTH_LABEL[tool.authType] ?? tool.authType) : 'None',
+            Execution:
               tool.risk === 'destructive' || tool.risk === 'privileged'
-                ? 'Her zaman insan onayı gerekir'
-                : 'Yetki verilen agentlar çağırabilir',
-            Tekrar: tool.idempotent ? 'Tekrar çalıştırmak güvenli' : 'Otomatik tekrar edilmez',
-            Sürüm: `v${tool.version}, ${dateTime(tool.versions[0]?.discoveredAt)}`,
+                ? 'Always needs human approval'
+                : 'Agents with a grant can call it',
+            Retries: tool.idempotent ? 'Safe to repeat' : 'Not retried automatically',
+            Version: `v${tool.version}, ${dateTime(tool.versions[0]?.discoveredAt)}`,
           }).flatMap(([label, value]) => [h('dt', {}, label), h('dd', {}, value)]),
         ),
-        h('div', { class: 'stack tight' }, h('h3', {}, 'Örnek girdi'), json(sampleInput(tool.inputSchema))),
-        h('details', {}, h('summary', {}, 'Girdi şeması'), json(tool.inputSchema)),
+        h('div', { class: 'stack tight' }, h('h3', {}, 'Example input'), json(sampleInput(tool.inputSchema))),
+        h('details', {}, h('summary', {}, 'Input schema'), json(tool.inputSchema)),
         h(
           'details',
           {},
-          h('summary', {}, 'Çıktı şeması'),
+          h('summary', {}, 'Output schema'),
           tool.outputSchema
             ? json(tool.outputSchema)
-            : h('p', { class: 'muted' }, 'Sağlayıcı çıktı şeması bildirmedi.'),
+            : h('p', { class: 'muted' }, 'The provider did not publish an output schema.'),
         ),
         h(
           'div',
           { class: 'row' },
-          can('operator') && tool.enabled && button('Aracı sına', () => testTool(tool), { kind: 'primary' }),
-          adminButton(tool.enabled ? 'Ayarları düzenle' : 'İncele ve etkinleştir', () => {
+          can('operator') && tool.enabled && button('Test tool', () => testTool(tool), { kind: 'primary' }),
+          adminButton(tool.enabled ? 'Edit settings' : 'Review and enable', () => {
             close();
             void editTool(tool, refresh);
           }),
@@ -282,16 +283,16 @@ async function toolDialog(id: string, refresh: () => void) {
 
 const credentialFields = (type: string): Field[] =>
   type === 'bearer'
-    ? [{ name: 'token', label: 'Belirteç', type: 'password', required: true }]
+    ? [{ name: 'token', label: 'Token', type: 'password', required: true }]
     : type === 'header'
       ? [
-          { name: 'headerName', label: 'Başlık adı', value: 'X-API-Key', required: true },
-          { name: 'headerValue', label: 'Başlık değeri', type: 'password', required: true },
+          { name: 'headerName', label: 'Header name', value: 'X-API-Key', required: true },
+          { name: 'headerValue', label: 'Header value', type: 'password', required: true },
         ]
       : type === 'basic'
         ? [
-            { name: 'username', label: 'Kullanıcı adı', required: true },
-            { name: 'password', label: 'Parola', type: 'password', required: true },
+            { name: 'username', label: 'Username', required: true },
+            { name: 'password', label: 'Password', type: 'password', required: true },
           ]
         : [];
 const readCredential = (v: Values): Credential | null =>
@@ -306,10 +307,10 @@ function credentialEditor() {
   const box = h('div', { class: 'form' });
   const chooser = field({
     name: 'authType',
-    label: 'Kimlik doğrulama',
+    label: 'Authentication',
     type: 'select',
     value: 'none',
-    options: [['none', 'Yok'], ...Object.entries(AUTH_LABEL)],
+    options: [['none', 'None'], ...Object.entries(AUTH_LABEL)],
   });
   chooser.addEventListener('change', (event) =>
     box.replaceChildren(...credentialFields((event.target as HTMLSelectElement).value).map(field)),
@@ -319,11 +320,11 @@ function credentialEditor() {
     { class: 'form' },
     chooser,
     box,
-    h('p', { class: 'hint' }, 'Kimlik bilgisi şifrelenerek saklanır ve bir daha gösterilmez.'),
+    h('p', { class: 'hint' }, 'Credentials are stored encrypted and never shown again.'),
   );
 }
 
-const STEPS = ['Tür', 'Adres', 'Kimlik', 'Sınama', 'Araçlar'];
+const STEPS = ['Type', 'Address', 'Identity', 'Test', 'Tools'];
 function connectionWizard(done: () => void) {
   const draft: { type: ProviderType; name: string; environment: string; config: ConnectionConfig; id: string | null } =
     { type: 'mcp_http', name: '', environment: 'development', config: {}, id: null };
@@ -337,7 +338,7 @@ function connectionWizard(done: () => void) {
       ),
       content,
     );
-  const back = (action: () => void) => [button('Geri', action, { kind: 'ghost' })];
+  const back = (action: () => void) => [button('Back', action, { kind: 'ghost' })];
 
   const typeStep = () => {
     const choice = (value: string, title: string, text: string, disabled = false) =>
@@ -351,13 +352,18 @@ function connectionWizard(done: () => void) {
       0,
       form(
         [
-          choice('mcp_http', 'MCP Streamable HTTP', 'Uzak MCP sunucusu.'),
-          choice('openapi', 'REST / OpenAPI', 'OpenAPI 3.x belgesi olan bir API.'),
-          choice('mock', 'Yerel mock', 'Ağ kullanmayan simülasyon araçları.'),
-          choice('stdio', 'MCP stdio', 'Desteklenmiyor. Ayrı ve izole bir süreç gerektirir, yol haritasında.', true),
-          choice('sse', 'MCP SSE (eski)', 'Desteklenmiyor. Sunucuyu Streamable HTTP ile yayınlayın.', true),
+          choice('mcp_http', 'MCP Streamable HTTP', 'A remote MCP server.'),
+          choice('openapi', 'REST / OpenAPI', 'An API with an OpenAPI 3.x document.'),
+          choice('mock', 'Local mock', 'Simulated tools that do not use the network.'),
+          choice(
+            'stdio',
+            'MCP stdio',
+            'Not supported. It needs a separate isolated process and is on the roadmap.',
+            true,
+          ),
+          choice('sse', 'MCP SSE (eski)', 'Not supported. Publish the server over Streamable HTTP.', true),
         ],
-        'Devam',
+        'Continue',
         async (values) => {
           draft.type = values.type as ProviderType;
           addressStep();
@@ -367,17 +373,17 @@ function connectionWizard(done: () => void) {
   };
   const addressStep = () => {
     const fields: Field[] = [
-      { name: 'name', label: 'Bağlantı adı', value: draft.name, required: true, minlength: 2 },
+      { name: 'name', label: 'Connection name', value: draft.name, required: true, minlength: 2 },
       ...(draft.id ? [] : [envField(draft.environment)]),
       ...(draft.type === 'openapi'
         ? [
             {
               name: 'specUrl',
-              label: 'OpenAPI belge adresi',
+              label: 'OpenAPI document address',
               type: 'url' as const,
               value: draft.config.specUrl ?? '',
               required: true,
-              hint: 'JSON veya YAML.',
+              hint: 'JSON or YAML.',
             },
           ]
         : []),
@@ -386,11 +392,11 @@ function connectionWizard(done: () => void) {
         : [
             {
               name: 'endpoint',
-              label: draft.type === 'openapi' ? 'Temel API adresi' : 'MCP uç noktası',
+              label: draft.type === 'openapi' ? 'Base API address' : 'MCP endpoint',
               type: 'url' as const,
               value: draft.config.endpoint ?? '',
               required: true,
-              hint: 'İç ağ adresleri için yönetici OUTBOUND_ALLOWLIST tanımlamalıdır.',
+              hint: 'Internal addresses must be added to OUTBOUND_ALLOWLIST by an administrator.',
             },
           ]),
     ];
@@ -398,7 +404,7 @@ function connectionWizard(done: () => void) {
       1,
       form(
         fields,
-        'Devam',
+        'Continue',
         async (values) => {
           draft.name = String(values.name);
           draft.environment = String(values.environment ?? draft.environment);
@@ -436,7 +442,7 @@ function connectionWizard(done: () => void) {
   const authStep = () =>
     show(
       2,
-      form([credentialEditor()], 'Kaydet ve sına', (values) => save(readCredential(values)), back(addressStep)),
+      form([credentialEditor()], 'Save and test', (values) => save(readCredential(values)), back(addressStep)),
     );
   const testStep = () =>
     show(
@@ -454,24 +460,24 @@ function connectionWizard(done: () => void) {
             h(
               'p',
               { class: 'notice ok' },
-              `Bağlantı çalışıyor. ${outcome.info?.server ? `Sunucu: ${String(outcome.info.server)}` : ''}`,
+              `The connection works. ${outcome.info?.server ? `Server: ${String(outcome.info.server)}` : ''}`,
             ),
             h(
               'div',
               {},
-              button('Araçları keşfet', () => toolStep(), { kind: 'primary' }),
+              button('Discover tools', () => toolStep(), { kind: 'primary' }),
             ),
           );
         return h(
           'div',
           { class: 'stack' },
-          h('p', { class: 'notice bad' }, h('b', {}, 'Bağlantı kurulamadı. '), outcome.detail ?? ''),
-          h('p', { class: 'muted' }, 'Bağlantı kaydedildi ancak bağlanana kadar kullanılamaz.'),
+          h('p', { class: 'notice bad' }, h('b', {}, 'The connection failed. '), outcome.detail ?? ''),
+          h('p', { class: 'muted' }, 'The connection was saved but cannot be used until it connects.'),
           h(
             'div',
             { class: 'row' },
-            button('Yeniden sına', testStep, { kind: 'primary' }),
-            button('Adresi düzenle', addressStep),
+            button('Test again', testStep, { kind: 'primary' }),
+            button('Edit address', addressStep),
           ),
         );
       }),
@@ -487,7 +493,7 @@ function connectionWizard(done: () => void) {
           h(
             'p',
             {},
-            `${discoveryText(discovery)}. Etkinleştirmek istediklerinizi seçin. Risk seviyelerini daha sonra katalogdan değiştirebilirsiniz.`,
+            `${discoveryText(discovery)}. Select the tools to enable. You can change risk tiers later in the catalog.`,
           ),
           ...tools.map((t) =>
             h(
@@ -504,11 +510,11 @@ function connectionWizard(done: () => void) {
             ),
           ),
         ],
-        'Seçilenleri etkinleştir',
+        'Enable selected',
         async (values) => {
           const chosen = tools.filter((t) => values[t.id]);
           for (const tool of chosen) await send('PATCH', `/catalog/tools/${tool.id}`, { enabled: true });
-          toast(`${chosen.length} araç etkinleştirildi`);
+          toast(`${plural(chosen.length, 'tool')} enabled`);
           modal.close();
           done();
         },
@@ -516,7 +522,7 @@ function connectionWizard(done: () => void) {
     );
   };
   typeStep();
-  const modal = dialog('Bağlantı ekle', () => body);
+  const modal = dialog('Add connection', () => body);
 }
 
 export function connections(params: URLSearchParams) {
@@ -539,13 +545,13 @@ export function connections(params: URLSearchParams) {
           'dl',
           {},
           Object.entries({
-            Tür: PROVIDER_LABEL[c.providerType],
-            Ortam: ENV_LABEL[c.environment],
-            Uç: c.config.endpoint ?? 'Ağ kullanmaz',
-            ...(c.config.specUrl ? { Belge: c.config.specUrl } : {}),
-            'Kimlik bilgisi': c.credentialType
+            Type: PROVIDER_LABEL[c.providerType],
+            Environment: ENV_LABEL[c.environment],
+            Endpoint: c.config.endpoint ?? 'Does not use the network',
+            ...(c.config.specUrl ? { Document: c.config.specUrl } : {}),
+            Credential: c.credentialType
               ? `${AUTH_LABEL[c.credentialType]}, ${dateTime(c.credentialRotatedAt)}`
-              : 'Yok',
+              : 'None',
           }).flatMap(([label, value]) => [h('dt', {}, label), h('dd', {}, value)]),
         ),
         can('admin') &&
@@ -556,14 +562,14 @@ export function connections(params: URLSearchParams) {
               ? h(
                   'details',
                   {},
-                  h('summary', {}, 'Kimlik bilgisini yenile'),
+                  h('summary', {}, 'Replace credential'),
                   h(
                     'div',
                     { style: 'margin-top:12px' },
-                    form([credentialEditor()], 'Yenile', async (values) => {
+                    form([credentialEditor()], 'Replace', async (values) => {
                       await send('PUT', `/connections/${c.id}/credential`, { credential: readCredential(values) });
                       close();
-                      toast('Kimlik bilgisi yenilendi');
+                      toast('Credential replaced');
                       render();
                     }),
                   ),
@@ -573,18 +579,18 @@ export function connections(params: URLSearchParams) {
               ? h(
                   'details',
                   {},
-                  h('summary', {}, 'Adresi değiştir'),
+                  h('summary', {}, 'Change address'),
                   h(
                     'div',
                     { style: 'margin-top:12px' },
                     form(
                       [
-                        h('p', { class: 'hint' }, 'Güvenlik için adres değişince kayıtlı kimlik bilgisi silinir.'),
+                        h('p', { class: 'hint' }, 'For safety, changing the address deletes the stored credential.'),
                         ...(c.providerType === 'openapi'
                           ? [
                               {
                                 name: 'specUrl',
-                                label: 'OpenAPI belge adresi',
+                                label: 'OpenAPI document address',
                                 type: 'url' as const,
                                 value: c.config.specUrl ?? '',
                                 required: true,
@@ -593,17 +599,17 @@ export function connections(params: URLSearchParams) {
                           : []),
                         {
                           name: 'endpoint',
-                          label: 'Uç nokta',
+                          label: 'Endpoint',
                           type: 'url',
                           value: c.config.endpoint ?? '',
                           required: true,
                         },
                       ],
-                      'Adresi kaydet',
+                      'Save address',
                       async (values) => {
                         await send('PATCH', `/connections/${c.id}`, { config: values });
                         close();
-                        toast('Adres kaydedildi. Bağlantıyı yeniden sınayın.');
+                        toast('Address saved. Test the connection again.');
                         render();
                       },
                     ),
@@ -614,18 +620,18 @@ export function connections(params: URLSearchParams) {
               'div',
               {},
               c.status === 'disabled'
-                ? button('Yeniden aç', async () => {
+                ? button('Enable again', async () => {
                     await send('PATCH', `/connections/${c.id}`, { disabled: false });
                     close();
                     render();
                   })
                 : button(
-                    'Devre dışı bırak',
+                    'Disable',
                     () =>
                       confirmAction(
-                        'Bağlantı devre dışı bırakılsın mı?',
-                        `${c.enabledCount} etkin aracın tüm çağrıları reddedilir. Bağlantıyı sonra yeniden açabilirsiniz.`,
-                        'Devre dışı bırak',
+                        'Disable this connection?',
+                        `${c.enabledCount} enabled tools stop working immediately. You can enable the connection again later.`,
+                        'Disable',
                         async () => {
                           await send('PATCH', `/connections/${c.id}`, { disabled: true });
                           close();
@@ -645,20 +651,20 @@ export function connections(params: URLSearchParams) {
           await get<ConnectionRow[]>(`/connections${query({})}`),
           [
             {
-              label: 'Bağlantı',
+              label: 'Connection',
               cell: (c) =>
                 h(
                   'span',
                   { class: 'row' },
                   h('button', { class: 'link', type: 'button', onclick: () => manage(c) }, c.name),
-                  c.simulated && tag('Simülasyon'),
+                  c.simulated && tag('Simulation'),
                 ),
             },
-            { label: 'Tür', cell: (c) => PROVIDER_LABEL[c.providerType] ?? c.providerType },
-            { label: 'Ortam', cell: (c) => ENV_LABEL[c.environment] },
-            { label: 'Durum', cell: (c) => status(c.status) },
-            { label: 'Araç', cell: (c) => h('span', { class: 'num' }, `${c.enabledCount} / ${c.toolCount} etkin`) },
-            { label: 'Son denetim', cell: (c) => ago(c.lastCheckedAt) },
+            { label: 'Type', cell: (c) => PROVIDER_LABEL[c.providerType] ?? c.providerType },
+            { label: 'Environment', cell: (c) => ENV_LABEL[c.environment] },
+            { label: 'Status', cell: (c) => status(c.status) },
+            { label: 'Tool', cell: (c) => h('span', { class: 'num' }, `${c.enabledCount} / ${c.toolCount} enabled`) },
+            { label: 'Last check', cell: (c) => ago(c.lastCheckedAt) },
             {
               label: '',
               cell: (c) =>
@@ -667,24 +673,24 @@ export function connections(params: URLSearchParams) {
                   { class: 'row', style: 'flex-wrap:nowrap' },
                   c.status !== 'disabled' &&
                     can('operator') &&
-                    button('Sına', () =>
+                    button('Test', () =>
                       act(async () => {
                         const r = await send<{ ok: boolean; detail: string }>('POST', `/connections/${c.id}/test`);
                         if (!r.ok) throw new Error(r.detail);
-                        return `${c.name} çalışıyor`;
+                        return `${c.name} is working`;
                       }),
                     ),
                   c.status !== 'disabled' &&
-                    adminButton('Araçları keşfet', () =>
+                    adminButton('Discover tools', () =>
                       act(async () => discoveryText(await send<Discovery>('POST', `/connections/${c.id}/discover`))),
                     ),
                 ),
             },
           ],
           empty(
-            'Henüz bağlantı yok',
-            'Bir MCP sunucusu, REST API veya yerel mock ekleyin.',
-            adminButton('Bağlantı ekle', () => connectionWizard(render), 'primary'),
+            'No connections yet',
+            'Add an MCP server, a REST API or the local mock.',
+            adminButton('Add connection', () => connectionWizard(render), 'primary'),
           ),
         ),
       ),
@@ -693,9 +699,9 @@ export function connections(params: URLSearchParams) {
   if (params.has('new') && can('admin')) connectionWizard(render);
   return [
     heading(
-      'Bağlantılar',
-      'Araç sağlayıcıları ve sağlık durumları.',
-      adminButton('Bağlantı ekle', () => connectionWizard(render), 'primary'),
+      'Connections',
+      'Tool providers and their health.',
+      adminButton('Add connection', () => connectionWizard(render), 'primary'),
     ),
     body,
   ];
@@ -704,7 +710,7 @@ export function connections(params: URLSearchParams) {
 const limitFields = (agent?: AgentDetail): Field[] => [
   {
     name: 'ratePerMinute',
-    label: 'Dakikada çağrı',
+    label: 'Calls per minute',
     type: 'number',
     value: agent?.ratePerMinute ?? 60,
     min: 1,
@@ -713,7 +719,7 @@ const limitFields = (agent?: AgentDetail): Field[] => [
   },
   {
     name: 'maxConcurrent',
-    label: 'Eşzamanlı çağrı',
+    label: 'Concurrent calls',
     type: 'number',
     value: agent?.maxConcurrent ?? 5,
     min: 1,
@@ -722,7 +728,7 @@ const limitFields = (agent?: AgentDetail): Field[] => [
   },
   {
     name: 'timeoutMs',
-    label: 'Süre sınırı (ms)',
+    label: 'Timeout (ms)',
     type: 'number',
     value: agent?.timeoutMs ?? 15000,
     min: 100,
@@ -731,7 +737,7 @@ const limitFields = (agent?: AgentDetail): Field[] => [
   },
   {
     name: 'maxPayloadBytes',
-    label: 'İstek boyutu (bayt)',
+    label: 'Request size (bytes)',
     type: 'number',
     value: agent?.maxPayloadBytes ?? 65536,
     min: 100,
@@ -741,29 +747,29 @@ const limitFields = (agent?: AgentDetail): Field[] => [
 ];
 async function agentDialog(agent?: AgentDetail, done?: () => void) {
   const projects = await get<{ id: string; name: string }[]>(`/workspaces/${state.workspaceId}/projects`);
-  dialog(agent ? 'Agentı düzenle' : 'Agent oluştur', (close) =>
+  dialog(agent ? 'Edit agent' : 'Create agent', (close) =>
     form(
       [
-        { name: 'name', label: 'Ad', value: agent?.name ?? '', required: true, minlength: 2 },
-        { name: 'description', label: 'Açıklama', value: agent?.description ?? '' },
+        { name: 'name', label: 'Name', value: agent?.name ?? '', required: true, minlength: 2 },
+        { name: 'description', label: 'Description', value: agent?.description ?? '' },
         {
           name: 'projectId',
-          label: 'Proje',
+          label: 'Project',
           type: 'select',
           value: agent?.projectId ?? '',
-          options: [['', 'Projesiz'], ...projects.map((p): [string, string] => [p.id, p.name])],
+          options: [['', 'No project'], ...projects.map((p): [string, string] => [p.id, p.name])],
         },
         ...(agent
           ? []
           : [
               {
                 ...envField(),
-                hint: 'Agent yalnızca bu ortamdaki bağlantıların araçlarını kullanabilir. Sonradan değiştirilemez.',
+                hint: 'The agent can only use tools from connections in this environment. This cannot be changed later.',
               },
             ]),
         h('div', { class: 'form-grid' }, limitFields(agent).map(field)),
       ],
-      agent ? 'Kaydet' : 'Agent oluştur',
+      agent ? 'Save' : 'Create agent',
       async (values) => {
         const body = { ...values, projectId: values.projectId || null };
         if (agent) {
@@ -773,7 +779,7 @@ async function agentDialog(agent?: AgentDetail, done?: () => void) {
         } else {
           const row = await send<{ id: string }>('POST', '/agents', { ...body, workspaceId: state.workspaceId });
           close();
-          toast('Agent oluşturuldu. Şimdi araç yetkisi verin.');
+          toast('Agent created. Now grant it some tools.');
           navigate(`/agents/${row.id}`);
         }
       },
@@ -785,25 +791,25 @@ export function agents(params: URLSearchParams) {
   if (params.has('new') && can('admin')) void agentDialog();
   return [
     heading(
-      'Agentlar',
-      'Araç çağırabilen kayıtlı kimlikler. Yetki verilmeyen her araç kapalıdır.',
-      adminButton('Agent oluştur', () => agentDialog(), 'primary'),
+      'Agents',
+      'Registered identities that can call tools. Every tool is off until you grant it.',
+      adminButton('Create agent', () => agentDialog(), 'primary'),
     ),
     load(async () =>
       table(
         await get<Agent[]>(`/agents${query({})}`),
         [
           { label: 'Agent', cell: (a) => h('a', { href: `/agents/${a.id}` }, a.name) },
-          { label: 'Proje', cell: (a) => a.projectName ?? 'Projesiz' },
-          { label: 'Ortam', cell: (a) => ENV_LABEL[a.environment] },
-          { label: 'Durum', cell: (a) => enabled(a.active) },
-          { label: 'Yetkili araç', cell: (a) => h('span', { class: 'num' }, String(a.grantCount)) },
-          { label: 'Son çağrı', cell: (a) => ago(a.lastExecutionAt) },
+          { label: 'Project', cell: (a) => a.projectName ?? 'No project' },
+          { label: 'Environment', cell: (a) => ENV_LABEL[a.environment] },
+          { label: 'Status', cell: (a) => enabled(a.active) },
+          { label: 'Granted tools', cell: (a) => h('span', { class: 'num' }, String(a.grantCount)) },
+          { label: 'Last execution', cell: (a) => ago(a.lastExecutionAt) },
         ],
         empty(
-          'Henüz agent yok',
-          'Bir agent oluşturun, araç yetkisi verin ve API anahtarı üretin.',
-          adminButton('Agent oluştur', () => agentDialog(), 'primary'),
+          'No agents yet',
+          'Create an agent, grant it tools and create an API key.',
+          adminButton('Create agent', () => agentDialog(), 'primary'),
         ),
       ),
     ),
@@ -830,25 +836,25 @@ interface AgentDetail extends Agent {
   }[];
 }
 export const keyState = (key: { revokedAt: string | null; expiresAt: string }) =>
-  key.revokedAt ? tag('İptal edildi') : new Date(key.expiresAt) < new Date() ? tag('Süresi doldu') : enabled(true);
+  key.revokedAt ? tag('Cancelled') : new Date(key.expiresAt) < new Date() ? tag('Expired') : enabled(true);
 export const revokeKey = (key: { id: string; prefix: string }, done: () => void) =>
   confirmAction(
-    'Anahtar iptal edilsin mi?',
-    `tm_${key.prefix} anahtarını kullanan tüm çağrılar hemen reddedilir. Bu işlem geri alınamaz.`,
-    'Anahtarı iptal et',
+    'Revoke this key?',
+    `tm_${key.prefix}: every call using this key is denied immediately. This cannot be undone.`,
+    'Revoke key',
     async () => {
       await send('DELETE', `/api-keys/${key.id}`);
       done();
     },
   );
 export const createKey = (agentId: string, done: () => void) =>
-  dialog('API anahtarı üret', (close) =>
+  dialog('Create API key', (close) =>
     form(
       [
-        { name: 'name', label: 'Anahtar adı', required: true, minlength: 2, hint: 'Nerede kullanılacağını yazın.' },
+        { name: 'name', label: 'Key name', required: true, minlength: 2, hint: 'Say where it will be used.' },
         {
           name: 'expiresInDays',
-          label: 'Geçerlilik (gün)',
+          label: 'Valid for (days)',
           type: 'number',
           value: 90,
           min: 1,
@@ -856,16 +862,11 @@ export const createKey = (agentId: string, done: () => void) =>
           required: true,
         },
       ],
-      'Anahtar üret',
+      'Create key',
       async (values) => {
         const created = await send<{ key: string }>('POST', `/agents/${agentId}/api-keys`, values);
         close();
-        secretDialog(
-          'API anahtarınız',
-          created.key,
-          'Bu anahtar yalnızca şimdi gösterilir. Güvenli bir yere kaydedin.',
-          done,
-        );
+        secretDialog('Your API key', created.key, 'This key is only shown now. Store it somewhere safe.', done);
       },
     ),
   );
@@ -874,21 +875,21 @@ async function grantDialog(agent: AgentDetail, done: () => void) {
   const tools = (await get<Tool[]>(`/catalog/tools${query({})}`)).filter((t) => t.environment === agent.environment);
   const current = new Map(agent.grants.map((g) => [g.toolId, g.requireApproval]));
   dialog(
-    'Araç yetkileri',
+    'Tool grants',
     (close) =>
       form(
         [
           h(
             'p',
             { class: 'muted' },
-            `Yalnızca ${ENV_LABEL[agent.environment].toLocaleLowerCase('tr')} ortamındaki araçlar listelenir.`,
+            `Only tools in the ${ENV_LABEL[agent.environment].toLowerCase()} environment are listed.`,
           ),
           tools.length
             ? table(
                 tools,
                 [
                   {
-                    label: 'Araç',
+                    label: 'Tool',
                     cell: (t) =>
                       h(
                         'label',
@@ -903,23 +904,23 @@ async function grantDialog(agent: AgentDetail, done: () => void) {
                       ),
                   },
                   { label: 'Risk', cell: (t) => risk(t.risk) },
-                  { label: 'Durum', cell: (t) => enabled(t.enabled) },
+                  { label: 'Status', cell: (t) => enabled(t.enabled) },
                   {
-                    label: 'Her çağrıda onay',
+                    label: 'Approval for every call',
                     cell: (t) =>
                       t.risk === 'destructive' || t.risk === 'privileged'
-                        ? h('span', { class: 'small muted' }, 'Her zaman')
+                        ? h('span', { class: 'small muted' }, 'Always')
                         : h('input', {
                             type: 'checkbox',
                             name: `approval:${t.id}`,
                             checked: current.get(t.id) ?? false,
-                            'aria-label': `${t.name} için onay iste`,
+                            'aria-label': `${t.name}: require approval`,
                           }),
                   },
                 ],
                 h('p'),
               )
-            : empty('Bu ortamda araç yok', 'Önce bu ortam için bir bağlantı ekleyin.'),
+            : empty('No tools in this environment', 'Add a connection for this environment first.'),
         ],
         'Yetkileri kaydet',
         async (values) => {
@@ -928,7 +929,7 @@ async function grantDialog(agent: AgentDetail, done: () => void) {
             .map((t) => ({ toolId: t.id, requireApproval: values[`approval:${t.id}`] === true }));
           await send('PUT', `/agents/${agent.id}/tool-grants`, { grants });
           close();
-          toast(`${grants.length} araç için yetki kaydedildi`);
+          toast(`${plural(grants.length, 'tool')} granted`);
           done();
         },
       ),
@@ -946,13 +947,13 @@ export function agentDetail(id: string): HTMLElement {
           request<{ data: ExecutionRow[] }>('GET', `/executions${query({ agentId: id, limit: 8 })}`),
         ]);
         return [
-          h('a', { href: '/agents' }, 'Agentlara dön'),
+          h('a', { href: '/agents' }, 'Back to agents'),
           heading(
             agent.name,
             h('span', { class: 'row' }, enabled(agent.active), tag(ENV_LABEL[agent.environment]), agent.description),
-            adminButton('Düzenle', () => agentDialog(agent, render)),
+            adminButton('Edit', () => agentDialog(agent, render)),
             adminButton(
-              agent.active ? 'Devre dışı bırak' : 'Etkinleştir',
+              agent.active ? 'Disable' : 'Enable',
               async () => {
                 const change = async () => {
                   await send('PATCH', `/agents/${id}`, { active: !agent.active });
@@ -960,9 +961,9 @@ export function agentDetail(id: string): HTMLElement {
                 };
                 if (agent.active)
                   confirmAction(
-                    'Agent devre dışı bırakılsın mı?',
-                    'Bu agentın tüm çağrıları reddedilir. Sonra yeniden etkinleştirebilirsiniz.',
-                    'Devre dışı bırak',
+                    'Disable this agent?',
+                    'All calls from this agent will be denied. You can enable it again later.',
+                    'Disable',
                     change,
                   );
                 else await change();
@@ -974,71 +975,67 @@ export function agentDetail(id: string): HTMLElement {
             h(
               'div',
               { class: 'row between' },
-              h('h2', {}, 'Araç yetkileri'),
-              adminButton(
-                'Yetkileri düzenle',
-                () => grantDialog(agent, render),
-                agent.grants.length ? undefined : 'primary',
-              ),
+              h('h2', {}, 'Tool grants'),
+              adminButton('Edit grants', () => grantDialog(agent, render), agent.grants.length ? undefined : 'primary'),
             ),
             table(
               agent.grants,
               [
-                { label: 'Araç', cell: (g) => h('span', { class: 'mono' }, g.name) },
-                { label: 'Bağlantı', cell: (g) => g.connectionName },
+                { label: 'Tool', cell: (g) => h('span', { class: 'mono' }, g.name) },
+                { label: 'Connection', cell: (g) => g.connectionName },
                 { label: 'Risk', cell: (g) => risk(g.toolRisk) },
                 {
-                  label: 'Onay',
+                  label: 'Approval',
                   cell: (g) =>
                     g.requireApproval || g.toolRisk === 'destructive' || g.toolRisk === 'privileged'
-                      ? 'Her çağrıda'
-                      : 'Gerekmiyor',
+                      ? 'For every call'
+                      : 'Not required',
                 },
-                { label: 'Durum', cell: (g) => enabled(g.enabled) },
+                { label: 'Status', cell: (g) => enabled(g.enabled) },
               ],
-              empty('Hiç yetki yok', 'Bu agent şu anda hiçbir aracı çağıramaz.'),
+              empty('No grants', 'This agent cannot call any tool right now.'),
             ),
           ),
           panel(
             h(
               'div',
               { class: 'row between' },
-              h('h2', {}, 'API anahtarları'),
-              adminButton('Anahtar üret', () => createKey(id, render)),
+              h('h2', {}, 'API keys'),
+              adminButton('Create key', () => createKey(id, render)),
             ),
             table(
               agent.keys,
               [
-                { label: 'Ad', cell: (k) => k.name },
-                { label: 'Önek', cell: (k) => h('code', {}, `tm_${k.prefix}`) },
-                { label: 'Durum', cell: keyState },
-                { label: 'Son kullanım', cell: (k) => ago(k.lastUsedAt) },
-                { label: 'Bitiş', cell: (k) => dateTime(k.expiresAt) },
+                { label: 'Name', cell: (k) => k.name },
+                { label: 'Prefix', cell: (k) => h('code', {}, `tm_${k.prefix}`) },
+                { label: 'Status', cell: keyState },
+                { label: 'Last used', cell: (k) => ago(k.lastUsedAt) },
+                { label: 'Expires', cell: (k) => dateTime(k.expiresAt) },
                 {
                   label: '',
                   cell: (k) =>
                     !k.revokedAt && can('admin')
-                      ? button('İptal et', () => revokeKey(k, render), { kind: 'danger' })
+                      ? button('Revoke', () => revokeKey(k, render), { kind: 'danger' })
                       : '',
                 },
               ],
-              empty('Anahtar yok', 'Agentın gateway API’sini çağırması için anahtar üretin.'),
+              empty('No keys', 'Create a key so the agent can call the gateway API.'),
             ),
           ),
           panel(
-            'Sınırlar',
+            'Limits',
             h(
               'dl',
               {},
               [
-                ['Dakikada çağrı', agent.ratePerMinute],
-                ['Eşzamanlı çağrı', agent.maxConcurrent],
-                ['Süre sınırı', `${agent.timeoutMs} ms`],
-                ['İstek boyutu', `${agent.maxPayloadBytes} bayt`],
+                ['Calls per minute', agent.ratePerMinute],
+                ['Concurrent calls', agent.maxConcurrent],
+                ['Timeout', `${agent.timeoutMs} ms`],
+                ['Request size', `${agent.maxPayloadBytes} bytes`],
               ].flatMap(([l, v]) => [h('dt', {}, l), h('dd', { class: 'num' }, v)]),
             ),
           ),
-          h('div', { class: 'stack tight' }, h('h2', {}, 'Son çağrılar'), executionTable(recent.data)),
+          h('div', { class: 'stack tight' }, h('h2', {}, 'Recent executions'), executionTable(recent.data)),
         ];
       }),
     );

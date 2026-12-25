@@ -99,55 +99,55 @@ export function evaluatePolicy(input: PolicyInput): PolicyDecision {
     return { outcome: 'deny' as const, reasonCode, explanation, matchedRuleId: ruleId, trace, limits };
   };
 
-  if (!input.callerActive) return deny('caller', 'CALLER_INACTIVE', 'Çağıran kimlik etkin değil.');
-  pass('caller', 'Kimlik doğrulandı.');
+  if (!input.callerActive) return deny('caller', 'CALLER_INACTIVE', 'The caller is not active.');
+  pass('caller', 'Identity verified.');
 
-  if (!input.scopeMatches) return deny('scope', 'SCOPE_MISMATCH', 'Araç ve agent aynı çalışma alanında değil.');
-  pass('scope', 'Çalışma alanı eşleşiyor.');
+  if (!input.scopeMatches)
+    return deny('scope', 'SCOPE_MISMATCH', 'The tool and the agent are not in the same workspace.');
+  pass('scope', 'The workspace matches.');
 
-  if (!input.agent.active) return deny('agent', 'AGENT_INACTIVE', 'Agent devre dışı.');
+  if (!input.agent.active) return deny('agent', 'AGENT_INACTIVE', 'The agent is disabled.');
   if (input.agent.environment !== input.environment)
-    return deny('agent', 'ENVIRONMENT_MISMATCH', 'Agent bu ortamda çalışmaya yetkili değil.');
+    return deny('agent', 'ENVIRONMENT_MISMATCH', 'The agent is not allowed to run in this environment.');
   if (input.connection.environment !== input.environment)
-    return deny('agent', 'ENVIRONMENT_MISMATCH', 'Aracın bağlantısı farklı bir ortama ait.');
-  pass('agent', 'Agent bu ortamda etkin.');
+    return deny('agent', 'ENVIRONMENT_MISMATCH', "The tool's connection belongs to a different environment.");
+  pass('agent', 'The agent is active in this environment.');
 
-  if (!input.tool.enabled) return deny('tool', 'TOOL_DISABLED', 'Araç henüz incelenip etkinleştirilmemiş.');
+  if (!input.tool.enabled) return deny('tool', 'TOOL_DISABLED', 'The tool has not been reviewed and enabled.');
   if (input.connection.status !== 'connected' && input.connection.status !== 'degraded')
-    return deny('tool', 'CONNECTION_UNAVAILABLE', 'Aracın bağlantısı kullanılabilir durumda değil.');
-  pass('tool', 'Araç ve bağlantı kullanılabilir.');
+    return deny('tool', 'CONNECTION_UNAVAILABLE', "The tool's connection is not available.");
+  pass('tool', 'The tool and connection are available.');
 
   const allowRule = rules.find((r) => r.effect === 'allow' && (r.agentId !== null || r.toolPattern !== null));
   const grantCovers = input.grant !== null && RISK_ORDER[input.tool.risk] <= RISK_ORDER[input.grant.risk];
   if (!grantCovers && !allowRule) {
     return input.grant
-      ? deny('grant', 'GRANT_RISK_EXCEEDED', 'Aracın risk seviyesi, yetki verildikten sonra yükseltilmiş.')
-      : deny('grant', 'NO_GRANT', 'Bu agent için bu araca verilmiş bir yetki yok.');
+      ? deny('grant', 'GRANT_RISK_EXCEEDED', "The tool's risk tier was raised after the grant was made.")
+      : deny('grant', 'NO_GRANT', 'This agent has no grant for this tool.');
   }
-  pass('grant', grantCovers ? 'Agent bu araç için yetkili.' : `İzin kuralı eşleşti: ${allowRule?.policyName}`);
+  pass('grant', grantCovers ? 'The agent has a grant for this tool.' : `Allow rule matched: ${allowRule?.policyName}`);
 
   const denyRule = rules.find((r) => r.effect === 'deny');
-  if (denyRule)
-    return deny('deny_rules', 'POLICY_DENIED', `Engelleme kuralı eşleşti: ${denyRule.policyName}`, denyRule.id);
-  pass('deny_rules', 'Eşleşen engelleme kuralı yok.');
+  if (denyRule) return deny('deny_rules', 'POLICY_DENIED', `Block rule matched: ${denyRule.policyName}`, denyRule.id);
+  pass('deny_rules', 'No block rule matched.');
 
   if (input.usage.payloadBytes > limits.maxPayloadBytes)
-    return deny('limits', 'PAYLOAD_TOO_LARGE', `İstek boyutu ${limits.maxPayloadBytes} bayt sınırını aşıyor.`);
+    return deny('limits', 'PAYLOAD_TOO_LARGE', `The request exceeds the limit of ${limits.maxPayloadBytes} bytes.`);
   if (input.usage.callsLastMinute >= limits.ratePerMinute)
-    return deny('limits', 'RATE_LIMITED', `Dakikada ${limits.ratePerMinute} çağrı sınırına ulaşıldı.`);
+    return deny('limits', 'RATE_LIMITED', `Reached the per-minute limit of ${limits.ratePerMinute} calls.`);
   if (input.usage.running >= limits.maxConcurrent)
-    return deny('limits', 'CONCURRENCY_LIMITED', `Eşzamanlı ${limits.maxConcurrent} çağrı sınırına ulaşıldı.`);
-  pass('limits', 'Hız, eşzamanlılık ve boyut sınırları içinde.');
+    return deny('limits', 'CONCURRENCY_LIMITED', `Reached the concurrent limit of ${limits.maxConcurrent} calls.`);
+  pass('limits', 'Within rate, concurrency and size limits.');
 
   const approvalRule = rules.find((r) => r.effect === 'require_approval');
   const riskNeedsApproval = input.tool.risk === 'destructive' || input.tool.risk === 'privileged';
   if (riskNeedsApproval || input.grant?.requireApproval || approvalRule) {
     if (!input.approved) {
       const explanation = approvalRule
-        ? `Onay kuralı eşleşti: ${approvalRule.policyName}`
+        ? `Approval rule matched: ${approvalRule.policyName}`
         : riskNeedsApproval
-          ? 'Yıkıcı ve ayrıcalıklı işlemler insan onayı gerektirir.'
-          : 'Yetki, her çağrı için onay istiyor.';
+          ? 'Destructive and privileged operations need human approval.'
+          : 'The grant requires approval for every call.';
       trace.push({ gate: 'approval', outcome: 'hold', detail: explanation });
       return {
         outcome: 'approval_required',
@@ -158,13 +158,13 @@ export function evaluatePolicy(input: PolicyInput): PolicyDecision {
         limits,
       };
     }
-    pass('approval', 'İnsan onayı alındı.');
-  } else pass('approval', 'Onay gerekmiyor.');
+    pass('approval', 'Human approval received.');
+  } else pass('approval', 'No approval needed.');
 
   return {
     outcome: 'allow',
     reasonCode: 'ALLOWED',
-    explanation: 'Tüm kontroller geçti.',
+    explanation: 'All checks passed.',
     matchedRuleId: allowRule && !grantCovers ? allowRule.id : null,
     trace,
     limits,

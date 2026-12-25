@@ -22,7 +22,7 @@ export function createResolver(document: JsonObject) {
   let budget = 50_000;
   const lookup = (reference: string): unknown => {
     if (!reference.startsWith('#/'))
-      throw new AdapterError('INVALID_SPEC', `Harici referans desteklenmiyor: ${reference}`);
+      throw new AdapterError('INVALID_SPEC', `External references are not supported: ${reference}`);
     return reference
       .slice(2)
       .split('/')
@@ -34,7 +34,7 @@ export function createResolver(document: JsonObject) {
   };
   const resolve = (node: unknown, stack: string[] = []): unknown => {
     budget -= 1;
-    if (budget < 0) throw new AdapterError('INVALID_SPEC', 'OpenAPI belgesi çok karmaşık.');
+    if (budget < 0) throw new AdapterError('INVALID_SPEC', 'The OpenAPI document is too complex.');
     if (Array.isArray(node)) return node.map((item) => resolve(item, stack));
     if (!isObject(node)) return node;
     if (typeof node.$ref === 'string') {
@@ -50,7 +50,7 @@ const riskFor = (method: string): Risk => (method === 'get' ? 'read' : method ==
 
 export function importOperations(document: JsonObject, baseUrl: string): DiscoveredTool[] {
   if (typeof document.openapi !== 'string' || !document.openapi.startsWith('3.'))
-    throw new AdapterError('INVALID_SPEC', 'Yalnızca OpenAPI 3.x belgeleri desteklenir.');
+    throw new AdapterError('INVALID_SPEC', 'Only OpenAPI 3.x documents are supported.');
   const resolve = createResolver(document);
   const tools: DiscoveredTool[] = [];
   for (const [path, rawItem] of Object.entries(isObject(document.paths) ? document.paths : {})) {
@@ -119,7 +119,7 @@ export function buildRequest(operation: z.infer<typeof operationSchema>, input: 
     if (parameter.in === 'path') {
       const text = String(value);
       if (text === '' || text === '.' || text === '..')
-        throw new AdapterError('INVALID_INPUT', `Geçersiz yol parametresi: ${parameter.name}`);
+        throw new AdapterError('INVALID_INPUT', `Invalid path parameter: ${parameter.name}`);
       path = path.replaceAll(`{${parameter.name}}`, () => encodeURIComponent(text));
     } else if (parameter.in === 'query') {
       for (const item of Array.isArray(value) ? value : [value])
@@ -128,14 +128,14 @@ export function buildRequest(operation: z.infer<typeof operationSchema>, input: 
   }
   const url = new URL(base.origin + base.pathname.replace(/\/$/, '') + path);
   if (url.origin !== base.origin)
-    throw new AdapterError('INVALID_INPUT', 'İstek adresi bağlantı kaynağının dışına çıkıyor.');
+    throw new AdapterError('INVALID_INPUT', 'The request address leaves the origin of the connection.');
   url.search = query.toString();
   return { url, headers };
 }
 
 async function loadDocument(context: AdapterContext): Promise<JsonObject> {
   const specUrl = context.config.specUrl;
-  if (!specUrl) throw new AdapterError('INVALID_SPEC', 'OpenAPI belge adresi eksik.');
+  if (!specUrl) throw new AdapterError('INVALID_SPEC', 'The OpenAPI document address is missing.');
   const sameOrigin = new URL(specUrl).origin === new URL(context.config.endpoint ?? specUrl).origin;
   const response = await context.fetch(specUrl, {
     signal: context.signal,
@@ -144,27 +144,28 @@ async function loadDocument(context: AdapterContext): Promise<JsonObject> {
       ...(sameOrigin ? credentialHeaders(context.credential) : {}),
     },
   });
-  if (!response.ok) throw new AdapterError('INVALID_SPEC', `OpenAPI belgesi alınamadı (HTTP ${response.status}).`);
+  if (!response.ok)
+    throw new AdapterError('INVALID_SPEC', `The OpenAPI document could not be fetched (HTTP ${response.status}).`);
   const text = await response.text();
   let document: unknown;
   try {
     document = text.trimStart().startsWith('{') ? JSON.parse(text) : parseYaml(text, { maxAliasCount: 50 });
   } catch {
-    throw new AdapterError('INVALID_SPEC', 'OpenAPI belgesi okunamadı; JSON veya YAML olmalıdır.');
+    throw new AdapterError('INVALID_SPEC', 'The OpenAPI document could not be read; it must be JSON or YAML.');
   }
-  if (!isObject(document)) throw new AdapterError('INVALID_SPEC', 'OpenAPI belgesi geçersiz.');
+  if (!isObject(document)) throw new AdapterError('INVALID_SPEC', 'The OpenAPI document is not valid.');
   return document;
 }
 
 export const openApiAdapter: ProviderAdapter = {
   version: '1.0.0',
   validateConnection: (config) => [
-    ...(config.specUrl ? [] : ['REST bağlantısı için OpenAPI belge adresi gereklidir.']),
-    ...(config.endpoint ? [] : ['REST bağlantısı için temel API adresi gereklidir.']),
+    ...(config.specUrl ? [] : ['A REST connection needs an OpenAPI document address.']),
+    ...(config.endpoint ? [] : ['A REST connection needs a base API address.']),
   ],
   async connect(context) {
     const baseUrl = context.config.endpoint;
-    if (!baseUrl) throw new AdapterError('INVALID_ENDPOINT', 'Temel API adresi eksik.');
+    if (!baseUrl) throw new AdapterError('INVALID_ENDPOINT', 'The base API address is missing.');
     const discoverTools = async () => importOperations(await loadDocument(context), baseUrl);
     return {
       healthCheck: async () => {
@@ -193,7 +194,7 @@ export const openApiAdapter: ProviderAdapter = {
         if (!response.ok)
           throw new AdapterError(
             'PROVIDER_HTTP_ERROR',
-            `Sağlayıcı HTTP ${response.status} döndürdü: ${text.slice(0, 300)}`,
+            `The provider returned HTTP ${response.status}: ${text.slice(0, 300)}`,
             [408, 429, 502, 503, 504].includes(response.status),
           );
         if (!text) return { status: response.status };

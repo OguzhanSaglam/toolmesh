@@ -86,8 +86,8 @@ export async function authenticate(context: AppContext, username: string, passwo
   try {
     identity = await ldapAuthenticate(config, username, password);
   } catch (error) {
-    context.log.error({ reason: error instanceof Error ? error.message : 'bilinmiyor' }, 'LDAP erişilemedi');
-    throw new ApiError(503, 'DIRECTORY_UNAVAILABLE', 'Dizin servisine ulaşılamıyor. Daha sonra tekrar deneyin.');
+    context.log.error({ reason: error instanceof Error ? error.message : 'unknown' }, 'LDAP is unreachable');
+    throw new ApiError(503, 'DIRECTORY_UNAVAILABLE', 'The directory service is unreachable. Try again later.');
   }
   if (!identity || user?.active === false) return null;
   return db.transaction(async (tx) => {
@@ -161,7 +161,7 @@ export async function resolveCaller(context: AppContext, request: FastifyRequest
     );
   if (!row) return null;
   if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method) && request.headers['x-toolmesh-request'] !== '1')
-    throw new ApiError(403, 'CSRF_REJECTED', 'İstek doğrulama başlığı eksik.');
+    throw new ApiError(403, 'CSRF_REJECTED', 'The request verification header is missing.');
   return {
     kind: 'user',
     id: row.user.id,

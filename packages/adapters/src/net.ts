@@ -21,7 +21,7 @@ export function classifyAddress(address: string): 'public' | 'internal' | 'forbi
 const blocked = (host: string) =>
   new AdapterError(
     'DESTINATION_BLOCKED',
-    `${host} adresine çıkış engellendi. İç ağ adresleri için yönetici OUTBOUND_ALLOWLIST tanımlamalıdır.`,
+    `${host} is blocked for outbound calls. Internal addresses must be added to OUTBOUND_ALLOWLIST by an administrator.`,
   );
 
 export function assertAddress(address: string, host: string, allowlisted: boolean): void {
@@ -59,7 +59,9 @@ function limitBody(body: ReadableStream<Uint8Array>, max: number): ReadableStrea
       transform(chunk, controller) {
         total += chunk.byteLength;
         if (total > max)
-          controller.error(new AdapterError('RESPONSE_TOO_LARGE', `Sağlayıcı yanıtı ${max} bayt sınırını aştı.`));
+          controller.error(
+            new AdapterError('RESPONSE_TOO_LARGE', `The provider response exceeded the limit of ${max} bytes.`),
+          );
         else controller.enqueue(chunk);
       },
     }),
@@ -77,11 +79,16 @@ function findAdapterError(error: unknown): AdapterError | null {
 export function toAdapterError(error: unknown, signal?: AbortSignal): AdapterError {
   const known = findAdapterError(error);
   if (known) return known;
-  if (signal?.aborted) return new AdapterError('PROVIDER_TIMEOUT', 'Sağlayıcı süre sınırı içinde yanıt vermedi.', true);
+  if (signal?.aborted)
+    return new AdapterError('PROVIDER_TIMEOUT', 'The provider did not respond within the time limit.', true);
   const cause = (error as { cause?: { code?: string } })?.cause;
   if (cause?.code || (error instanceof TypeError && error.message === 'fetch failed'))
-    return new AdapterError('PROVIDER_UNREACHABLE', `Sağlayıcıya ulaşılamadı (${cause?.code ?? 'ağ hatası'}).`, true);
-  return new AdapterError('PROVIDER_ERROR', error instanceof Error ? error.message.slice(0, 500) : 'Bilinmeyen hata.');
+    return new AdapterError(
+      'PROVIDER_UNREACHABLE',
+      `The provider is unreachable (${cause?.code ?? 'network error'}).`,
+      true,
+    );
+  return new AdapterError('PROVIDER_ERROR', error instanceof Error ? error.message.slice(0, 500) : 'Unknown error.');
 }
 
 export function createGuardedFetch(options: GuardOptions): { fetch: GuardedFetch; close: () => Promise<void> } {
@@ -92,7 +99,7 @@ export function createGuardedFetch(options: GuardOptions): { fetch: GuardedFetch
     const url = new URL(input);
     if (url.protocol !== 'http:' && url.protocol !== 'https:') throw blocked(url.href);
     if (url.username || url.password)
-      throw new AdapterError('INVALID_ENDPOINT', 'Adres içinde kullanıcı bilgisi olamaz.');
+      throw new AdapterError('INVALID_ENDPOINT', 'The address cannot contain user credentials.');
     const allowlisted = isAllowlisted(url, options.allowlist);
     const host = url.hostname.replace(/^\[|\]$/g, '');
     if (isIP(host)) assertAddress(host, host, allowlisted);
@@ -103,7 +110,7 @@ export function createGuardedFetch(options: GuardOptions): { fetch: GuardedFetch
     });
     if (response.status >= 300 && response.status < 400 && response.status !== 304) {
       await response.body?.cancel();
-      throw new AdapterError('REDIRECT_BLOCKED', 'Sağlayıcı yönlendirme döndürdü; yönlendirmeler izlenmez.');
+      throw new AdapterError('REDIRECT_BLOCKED', 'The provider returned a redirect; redirects are not followed.');
     }
     const body = response.body as ReadableStream<Uint8Array> | null;
     const empty = !body || [204, 205, 304].includes(response.status);

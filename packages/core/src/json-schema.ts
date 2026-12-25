@@ -15,9 +15,9 @@ function patternIsSafe(pattern: unknown): boolean {
 }
 
 export function sanitizeSchema(schema: JsonObject): JsonObject {
-  if (JSON.stringify(schema).length > MAX_SCHEMA_BYTES) throw new Error('Araç şeması 64 KB sınırını aşıyor.');
+  if (JSON.stringify(schema).length > MAX_SCHEMA_BYTES) throw new Error('The tool schema exceeds the 64 KB limit.');
   const visit = (node: unknown, depth: number, isPropertyMap: boolean): unknown => {
-    if (depth > 60) throw new Error('Araç şeması çok derin.');
+    if (depth > 60) throw new Error('The tool schema is nested too deeply.');
     if (Array.isArray(node)) return node.map((item) => visit(item, depth + 1, false));
     if (node === null || typeof node !== 'object') return node;
     const output: JsonObject = {};
@@ -45,6 +45,6 @@ export function validateInput(schema: JsonObject, input: unknown): SchemaIssue[]
       .slice(0, 20)
       .map((e) => ({ path: e.instanceLocation.replace(/^#/, '') || '/', message: e.error }));
   } catch {
-    return [{ path: '/', message: 'Araç şeması değerlendirilemedi.' }];
+    return [{ path: '/', message: 'The tool schema could not be evaluated.' }];
   }
 }

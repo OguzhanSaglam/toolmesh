@@ -4,9 +4,11 @@
 
 ToolMesh is an open-source control plane and execution gateway for AI agents. It gives agents and teams one consistent way to discover, connect, authorize, execute, observe, and govern tools across MCP servers, REST APIs, internal services, and custom integrations.
 
-> Status: v0.2.0 alpha. The gateway, console, policy engine and three adapters work and are tested. See [what is not built yet](docs/ROADMAP.md).
+> Status: v0.3.0 alpha. The gateway, console, policy engine and three adapters work and are tested. See [what is not built yet](docs/ROADMAP.md).
 
-![Execution detail showing the policy gate where a call was stopped](docs/screenshots/execution-detail.png)
+![Overview: agent calls pass the policy gate and fan out to providers](docs/screenshots/overview.png)
+
+![Execution detail showing the gate where a call was stopped](docs/screenshots/execution-detail.png)
 
 ## Quick start
 
@@ -19,33 +21,33 @@ npm run up
 This writes `.env` with random secrets, prints the admin password, builds the image and starts everything.
 Open <http://localhost:4000> and sign in as `admin@toolmesh.local`. The password is also in `.env` as `SEED_ADMIN_PASSWORD`.
 
-The console is in Turkish. Setup without Docker, LDAP, backup and troubleshooting are in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
+Setup without Docker, LDAP, backup and troubleshooting are in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
 
 ### Call a tool
 
-1. Open **Bağlantılar** and press **Sına**, then **Araçları keşfet** on a demo connection.
-2. Enable the tools you want in **Araç kataloğu**.
+1. Open **Connections** and press **Test**, then **Discover tools** on a demo connection.
+2. Enable the tools you want in **Tool catalog**.
 3. Create an agent, grant it a tool and create an API key.
 
 ```bash
 curl -X POST "http://localhost:4000/api/v1/tools/$TOOL_ID/invoke" \
   -H "Authorization: Bearer $TOOLMESH_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"input":{"query":"kurulum"}}'
+  -d '{"input":{"query":"install"}}'
 ```
 
-The call and its audit record then appear under **Çağrılar** and **Ayarlar > Denetim kaydı**.
+The call and its audit record then appear under **Executions** and **Settings > Audit log**.
 
 ## Why ToolMesh?
 
 AI agents become useful when they can safely interact with real systems. But tools are fragmented across MCP servers, APIs, credentials, schemas, and permission models. ToolMesh provides a centralized layer for:
 
-- **Discovery:** searchable tool catalog, categories, tags, owners, compatibility, and health.
+- **Discovery:** searchable tool catalog, categories, tags, risk tiers and connection health.
 - **Connections:** MCP Streamable HTTP, REST/OpenAPI 3.x, and custom adapters. MCP stdio is not supported yet.
 - **Governance:** workspaces, projects, roles, scoped credentials, approval policies, and audit trails.
 - **Execution:** normalized invocation, validation, retries, timeouts, idempotency, and rate limits.
-- **Observability:** execution history, structured logs, latency, errors, usage, and cost metadata.
-- **Agent experience:** stable API, SDK-friendly contracts, and agent-specific tool bundles.
+- **Observability:** execution history, structured logs, latency, errors and usage.
+- **Agent experience:** stable API, typed contracts and per-agent tool grants.
 
 ## Product principles
 
@@ -64,12 +66,12 @@ AI agents become useful when they can safely interact with real systems. But too
 | Tool Catalog | Browse, search, filter, inspect and test tools |
 | Connections | Configure MCP servers, REST APIs and custom providers |
 | Workspaces | Isolate teams, projects, environments and policies |
-| Agents | Create agent profiles and assign approved tool bundles |
+| Agents | Create agent profiles and grant them tools |
 | Credentials | Store and rotate encrypted credentials |
 | Policies | Define permissions, approvals, limits and restrictions |
 | Executions | Inspect calls, inputs, outputs, traces and failures |
-| Analytics | Usage, latency, reliability and cost metadata |
-| Developer Hub | API keys, docs, SDK examples, webhooks and API explorer |
+| Analytics | Usage, latency and reliability |
+| Developer Hub | API keys, API reference, code examples and webhooks |
 | Admin | Users, roles, audit log, system health and settings |
 
 ## Technology

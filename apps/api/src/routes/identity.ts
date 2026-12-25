@@ -33,8 +33,8 @@ export function identityRoutes(app: App, context: AppContext) {
     {
       config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
       schema: {
-        tags: ['Oturum'],
-        summary: 'Yerel veya LDAP hesabıyla oturum açar',
+        tags: ['Session'],
+        summary: 'Signs in with a local or LDAP account',
         security: [],
         body: z.object({ username: z.string().trim().min(1).max(200), password: z.string().min(1).max(200) }),
       },
@@ -52,7 +52,7 @@ export function identityRoutes(app: App, context: AppContext) {
             detail: { username: request.body.username },
             requestId: request.id,
           });
-        throw new ApiError(401, 'INVALID_CREDENTIALS', 'Kullanıcı adı veya parola hatalı.');
+        throw new ApiError(401, 'INVALID_CREDENTIALS', 'The username or password is incorrect.');
       }
       const session = await createSession(db, user.id);
       await audit(
@@ -77,14 +77,14 @@ export function identityRoutes(app: App, context: AppContext) {
     },
   );
 
-  app.post('/auth/logout', { schema: { tags: ['Oturum'], summary: 'Oturumu kapatır' } }, async (request, reply) => {
+  app.post('/auth/logout', { schema: { tags: ['Session'], summary: 'Signs out' } }, async (request, reply) => {
     const user = requireUser(request);
     await db.delete(s.sessions).where(eq(s.sessions.id, user.sessionId));
     reply.clearCookie(SESSION_COOKIE, { path: '/' });
     return { data: { ok: true } };
   });
 
-  app.get('/me', { schema: { tags: ['Oturum'], summary: 'Çağıran kimliği döndürür' } }, async (request) => {
+  app.get('/me', { schema: { tags: ['Session'], summary: 'Returns the caller identity' } }, async (request) => {
     if (request.caller?.kind === 'agent')
       return { data: { kind: 'agent', id: request.caller.id, name: request.caller.name } };
     const user = requireUser(request);
@@ -101,8 +101,8 @@ export function identityRoutes(app: App, context: AppContext) {
     '/me',
     {
       schema: {
-        tags: ['Oturum'],
-        summary: 'Profili veya parolayı günceller',
+        tags: ['Session'],
+        summary: 'Updates the profile or password',
         body: z.object({
           name: name.optional(),
           currentPassword: z.string().optional(),
@@ -113,13 +113,13 @@ export function identityRoutes(app: App, context: AppContext) {
     async (request) => {
       const caller = requireUser(request);
       const [user] = await db.select().from(s.users).where(eq(s.users.id, caller.id));
-      if (!user) throw notFound('Kullanıcı');
+      if (!user) throw notFound('User');
       if (user.authSource === 'ldap')
-        throw new ApiError(409, 'DIRECTORY_MANAGED', 'Bu hesap dizin tarafından yönetiliyor.');
+        throw new ApiError(409, 'DIRECTORY_MANAGED', 'This account is managed by the directory.');
       const { newPassword, currentPassword } = request.body;
       if (newPassword) {
         if (!(await verifyPassword(currentPassword ?? '', user.passwordHash ?? '')))
-          throw new ApiError(403, 'INVALID_CREDENTIALS', 'Mevcut parola hatalı.');
+          throw new ApiError(403, 'INVALID_CREDENTIALS', 'The current password is incorrect.');
         await db
           .update(s.users)
           .set({ passwordHash: await hashPassword(newPassword) })
@@ -138,7 +138,7 @@ export function identityRoutes(app: App, context: AppContext) {
     },
   );
 
-  app.get('/users', { schema: { tags: ['Yönetim'], summary: 'Kullanıcıları listeler' } }, async (request) => {
+  app.get('/users', { schema: { tags: ['Administration'], summary: 'Lists users' } }, async (request) => {
     const admin = requireOrgAdmin(request);
     const data = await db
       .select(publicUser)
@@ -153,8 +153,8 @@ export function identityRoutes(app: App, context: AppContext) {
     '/users',
     {
       schema: {
-        tags: ['Yönetim'],
-        summary: 'Yerel kullanıcı oluşturur',
+        tags: ['Administration'],
+        summary: 'Creates a local user',
         body: z.object({
           username: z.string().trim().min(3).max(200),
           name,
@@ -171,7 +171,7 @@ export function identityRoutes(app: App, context: AppContext) {
           .insert(s.users)
           .values({ username: request.body.username, name: request.body.name, passwordHash })
           .returning({ id: s.users.id });
-        if (!created) throw new Error('Kullanıcı oluşturulamadı.');
+        if (!created) throw new Error('The user could not be created.');
         await tx
           .insert(s.memberships)
           .values({ organizationId: admin.organizationId, userId: created.id, role: request.body.role });
@@ -193,8 +193,8 @@ export function identityRoutes(app: App, context: AppContext) {
     '/users/:id',
     {
       schema: {
-        tags: ['Yönetim'],
-        summary: 'Kullanıcının rolünü veya durumunu değiştirir',
+        tags: ['Administration'],
+        summary: "Changes a user's role or status",
         params: idParams,
         body: z.object({ role: z.enum(['admin', 'member']).optional(), active: z.boolean().optional() }),
       },
@@ -207,11 +207,11 @@ export function identityRoutes(app: App, context: AppContext) {
         .where(
           and(eq(s.memberships.userId, request.params.id), eq(s.memberships.organizationId, admin.organizationId)),
         );
-      if (!target) throw notFound('Kullanıcı');
+      if (!target) throw notFound('User');
       if (target.userId === admin.id)
-        throw new ApiError(409, 'SELF_CHANGE', 'Kendi rolünüzü veya durumunuzu değiştiremezsiniz.');
+        throw new ApiError(409, 'SELF_CHANGE', 'You cannot change your own role or status.');
       if (target.role === 'owner')
-        throw new ApiError(403, 'OWNER_PROTECTED', 'Kurum sahibi bu ekrandan değiştirilemez.');
+        throw new ApiError(403, 'OWNER_PROTECTED', 'The organization owner cannot be changed here.');
       const { role, active } = request.body;
       await db.transaction(async (tx) => {
         if (role) await tx.update(s.memberships).set({ role }).where(eq(s.memberships.userId, target.userId));
@@ -234,7 +234,7 @@ export function identityRoutes(app: App, context: AppContext) {
 
   app.get(
     '/workspaces',
-    { schema: { tags: ['Çalışma alanları'], summary: 'Erişilebilen çalışma alanlarını listeler' } },
+    { schema: { tags: ['Workspaces'], summary: 'Lists the workspaces you can access' } },
     async (request) => {
       const user = requireUser(request);
       const rows = await db
@@ -256,7 +256,7 @@ export function identityRoutes(app: App, context: AppContext) {
 
   app.post(
     '/workspaces',
-    { schema: { tags: ['Çalışma alanları'], summary: 'Çalışma alanı oluşturur', body: z.object({ name }) } },
+    { schema: { tags: ['Workspaces'], summary: 'Creates a workspace', body: z.object({ name }) } },
     async (request, reply) => {
       const admin = requireOrgAdmin(request);
       const [row] = await db
@@ -281,8 +281,8 @@ export function identityRoutes(app: App, context: AppContext) {
     '/workspaces/:id',
     {
       schema: {
-        tags: ['Çalışma alanları'],
-        summary: 'Adı, saklama ayarlarını veya arşiv durumunu değiştirir',
+        tags: ['Workspaces'],
+        summary: 'Changes the name, retention settings or archive state',
         params: idParams,
         body: z.object({
           name: name.optional(),
@@ -317,7 +317,7 @@ export function identityRoutes(app: App, context: AppContext) {
 
   app.get(
     '/workspaces/:id/projects',
-    { schema: { tags: ['Çalışma alanları'], summary: 'Projeleri listeler', params: idParams } },
+    { schema: { tags: ['Workspaces'], summary: 'Lists projects', params: idParams } },
     async (request) => {
       await requireWorkspace(db, requireUser(request), request.params.id, 'viewer');
       return {
@@ -332,7 +332,7 @@ export function identityRoutes(app: App, context: AppContext) {
 
   app.post(
     '/workspaces/:id/projects',
-    { schema: { tags: ['Çalışma alanları'], summary: 'Proje oluşturur', params: idParams, body: z.object({ name }) } },
+    { schema: { tags: ['Workspaces'], summary: 'Creates a project', params: idParams, body: z.object({ name }) } },
     async (request, reply) => {
       const user = requireUser(request);
       await requireWorkspace(db, user, request.params.id, 'operator');
@@ -355,7 +355,7 @@ export function identityRoutes(app: App, context: AppContext) {
 
   app.get(
     '/workspaces/:id/members',
-    { schema: { tags: ['Çalışma alanları'], summary: 'Üyeleri listeler', params: idParams } },
+    { schema: { tags: ['Workspaces'], summary: 'Lists members', params: idParams } },
     async (request) => {
       await requireWorkspace(db, requireUser(request), request.params.id, 'viewer');
       const data = await db
@@ -372,8 +372,8 @@ export function identityRoutes(app: App, context: AppContext) {
     '/workspaces/:id/members/:userId',
     {
       schema: {
-        tags: ['Çalışma alanları'],
-        summary: 'Üye ekler, rolünü değiştirir veya rol null ise çıkarır',
+        tags: ['Workspaces'],
+        summary: 'Adds a member, changes their role, or removes them when role is null',
         params: z.object({ id: z.uuid(), userId: z.uuid() }),
         body: z.object({ role: z.enum(['admin', 'operator', 'viewer']).nullable() }),
       },
@@ -387,7 +387,7 @@ export function identityRoutes(app: App, context: AppContext) {
         .from(s.memberships)
         .innerJoin(s.users, eq(s.users.id, s.memberships.userId))
         .where(and(eq(s.memberships.userId, userId), eq(s.memberships.organizationId, admin.organizationId)));
-      if (!member) throw notFound('Kullanıcı');
+      if (!member) throw notFound('User');
       const { role } = request.body;
       if (role)
         await db

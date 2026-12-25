@@ -15,7 +15,7 @@ export class ApiError extends Error {
     super(message);
   }
 }
-export const notFound = (what: string) => new ApiError(404, 'NOT_FOUND', `${what} bulunamadı.`);
+export const notFound = (what: string) => new ApiError(404, 'NOT_FOUND', `${what} not found.`);
 
 export interface UserCaller {
   kind: 'user';
@@ -49,14 +49,14 @@ declare module 'fastify' {
 }
 
 export function requireUser(request: FastifyRequest): UserCaller {
-  if (!request.caller) throw new ApiError(401, 'UNAUTHENTICATED', 'Oturum açmanız gerekiyor.');
-  if (request.caller.kind !== 'user') throw new ApiError(403, 'FORBIDDEN', 'Bu işlem kullanıcı oturumu gerektirir.');
+  if (!request.caller) throw new ApiError(401, 'UNAUTHENTICATED', 'You need to sign in.');
+  if (request.caller.kind !== 'user') throw new ApiError(403, 'FORBIDDEN', 'This action requires a user session.');
   return request.caller;
 }
 
 export function requireOrgAdmin(request: FastifyRequest): UserCaller {
   const user = requireUser(request);
-  if (user.role === 'member') throw new ApiError(403, 'FORBIDDEN', 'Bu işlem için yönetici rolü gerekir.');
+  if (user.role === 'member') throw new ApiError(403, 'FORBIDDEN', 'This action requires an administrator role.');
   return user;
 }
 
@@ -79,11 +79,11 @@ export async function workspaceRole(db: Db, user: UserCaller, workspaceId: strin
 
 export async function requireWorkspace(db: Db, user: UserCaller, workspaceId: string, minimum: WorkspaceRole) {
   const access = await workspaceRole(db, user, workspaceId);
-  if (!access) throw notFound('Çalışma alanı');
+  if (!access) throw notFound('Workspace');
   if (LEVEL[access.role] < LEVEL[minimum])
-    throw new ApiError(403, 'FORBIDDEN', 'Bu çalışma alanında yetkiniz yetersiz.');
+    throw new ApiError(403, 'FORBIDDEN', 'You do not have sufficient access in this workspace.');
   if (access.workspace.archivedAt && minimum !== 'viewer')
-    throw new ApiError(409, 'WORKSPACE_ARCHIVED', 'Arşivlenmiş çalışma alanı değiştirilemez.');
+    throw new ApiError(409, 'WORKSPACE_ARCHIVED', 'An archived workspace cannot be changed.');
   return access.workspace;
 }
 
@@ -103,7 +103,7 @@ export async function audit(db: Db | Tx, caller: Pick<Caller, 'kind' | 'id' | 'n
     workspaceId: entry.workspaceId ?? null,
     actorType: caller?.kind ?? 'system',
     actorId: caller?.id ?? null,
-    actorName: caller?.name ?? 'Sistem',
+    actorName: caller?.name ?? 'System',
     action: entry.action,
     targetType: entry.targetType,
     targetId: entry.targetId ?? null,
@@ -119,6 +119,6 @@ export function decodeCursor(cursor: string): { createdAt: Date; id: string } {
   const [time, id] = Buffer.from(cursor, 'base64url').toString().split('|');
   const createdAt = new Date(time ?? '');
   if (!id || !/^[0-9a-f-]{36}$/.test(id) || Number.isNaN(createdAt.getTime()))
-    throw new ApiError(400, 'INVALID_CURSOR', 'Sayfalama imleci geçersiz.');
+    throw new ApiError(400, 'INVALID_CURSOR', 'The pagination cursor is not valid.');
   return { createdAt, id };
 }
