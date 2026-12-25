@@ -307,6 +307,10 @@ describe('politika, analitik ve sözleşme', () => {
     expect(all.totals.total - all.totals.demo).toBe(real.totals.total);
     const sum = all.series.reduce((n: number, p: { succeeded: number }) => n + p.succeeded, 0);
     expect(sum).toBe(all.totals.succeeded);
+    const add = (rows: Record<string, number>[], key: string) => rows.reduce((n, row) => n + (row[key] ?? 0), 0);
+    expect(add(all.flow.agents, 'total')).toBe(all.totals.total);
+    expect(add(all.flow.agents, 'denied')).toBe(all.totals.denied);
+    expect(add(all.flow.connections, 'total')).toBe(all.totals.total - all.totals.denied);
   });
   it('imleçle tekrarsız sayfalar', async () => {
     const seen = new Set<string>();

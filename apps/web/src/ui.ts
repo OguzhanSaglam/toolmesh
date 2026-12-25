@@ -205,7 +205,9 @@ export function table<T>(rows: T[], columns: Column<T>[], none: Node): HTMLEleme
           h(
             'tr',
             {},
-            columns.map((c) => h('td', { class: c.nowrap === false ? '' : 'nowrap' }, c.cell(row))),
+            columns.map((c) =>
+              h('td', { class: c.nowrap === false ? '' : 'nowrap', 'data-label': c.label }, c.cell(row)),
+            ),
           ),
         ),
       ),
@@ -450,8 +452,8 @@ export interface Point {
 }
 const SERIES = [
   ['succeeded', 'Başarılı', 'var(--s1)'],
-  ['denied', 'Reddedildi', 'var(--s2)'],
   ['failed', 'Başarısız', 'var(--s3)'],
+  ['denied', 'Kapıda durdurulan', 'var(--s2)'],
 ] as const;
 
 export function volumeChart(points: Point[], unit: 'hour' | 'day') {
@@ -461,15 +463,17 @@ export function volumeChart(points: Point[], unit: 'hour' | 'day') {
     'tr-TR',
     unit === 'hour' ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short' },
   );
-  const total = (p: Point) => p.succeeded + p.failed + p.denied;
-  const peak = Math.max(1, ...points.map(total));
+  const above = (p: Point) => p.succeeded + p.failed;
+  const peak = Math.max(1, ...points.map(above));
   const magnitude = 10 ** Math.floor(Math.log10(peak));
   const step = Math.max(1, ([1, 2, 5, 10].find((m) => (peak / magnitude) * 1.0001 <= m * 4) ?? 10) * magnitude);
   const top = Math.ceil(peak / step) * step;
+  const floor = Math.max(0, ...points.map((p) => p.denied));
 
   const draw = () => {
     const width = Math.max(260, box.clientWidth || 700);
-    const [left, right, high, low] = [34, 4, 10, 194];
+    const [left, right, high] = [34, 4, 10];
+    const low = high + ((188 - high) * top) / (top + floor);
     const slot = (width - left - right) / Math.max(1, points.length);
     const bar = Math.min(26, Math.max(2, slot * 0.62));
     const y = (value: number) => low - (value / top) * (low - high);
@@ -483,12 +487,19 @@ export function volumeChart(points: Point[], unit: 'hour' | 'day') {
     points.forEach((point, index) => {
       const x = left + index * slot;
       let base = 0;
-      const present = SERIES.filter(([key]) => point[key] > 0);
+      const present = SERIES.filter(([key]) => key !== 'denied' && point[key] > 0);
+      if (point.denied)
+        root.append(
+          svg('rect', {
+            ...{ x: x + (slot - bar) / 2, y: low + 2, width: bar, height: Math.max(2, y(-point.denied) - low - 2) },
+            fill: 'var(--s2)',
+          }),
+        );
       present.forEach(([key, , color], position) => {
         const [bottom, upper] = [y(base) - (position ? 2 : 0), y(base + point[key])];
         base += point[key];
         const height = Math.max(1, bottom - upper);
-        const radius = position === present.length - 1 ? Math.min(4, height, bar / 2) : 0;
+        const radius = position === present.length - 1 ? Math.min(2, height, bar / 2) : 0;
         const x0 = x + (slot - bar) / 2;
         root.append(
           svg('path', {
@@ -508,12 +519,12 @@ export function volumeChart(points: Point[], unit: 'hour' | 'day') {
         );
         tooltip.hidden = false;
         tooltip.style.left = `${Math.min(Math.max(0, x + slot / 2 - tooltip.offsetWidth / 2), width - tooltip.offsetWidth)}px`;
-        tooltip.style.top = `${Math.max(0, y(total(point)) - tooltip.offsetHeight - 6)}px`;
+        tooltip.style.top = `${Math.max(0, y(above(point)) - tooltip.offsetHeight - 6)}px`;
       };
       const hide = () => (tooltip.hidden = true);
       root.append(
         svg('rect', {
-          ...{ class: 'hit', x, y: high, width: slot, height: low - high, tabindex: '0' },
+          ...{ class: 'hit', x, y: high, width: slot, height: 188 - high, tabindex: '0' },
           ...{ onpointerenter: show, onpointerleave: hide, onfocus: show, onblur: hide },
           'aria-label': `${label.format(new Date(point.bucket))}: ${SERIES.map(([key, name]) => `${name} ${point[key]}`).join(', ')}`,
         }),

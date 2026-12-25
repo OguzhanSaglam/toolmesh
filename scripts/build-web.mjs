@@ -12,7 +12,7 @@ const build = await context({
   minify: true,
   format: 'esm',
   target: 'es2022',
-  loader: { '.woff2': 'file' },
+  loader: { '.woff2': 'file', '.woff': 'file' },
   assetNames: 'fonts/[name]-[hash]',
   logLevel: 'info',
 });

@@ -3,6 +3,12 @@
 ToolMesh follows [Semantic Versioning](https://semver.org). Before 1.0, minor versions may contain breaking changes,
 which are listed here.
 
+## 0.2.0 - 2026-12-25
+
+- New console design: call flow map on the overview, signal-style policy gates, grouped catalog and a to-do list.
+- Phone layout with a bottom tab bar and stacked tables.
+- `GET /api/v1/analytics/overview` also returns `flow` with totals per agent and connection.
+
 ## 0.1.0 - 2026-12-25
 
 First working version.

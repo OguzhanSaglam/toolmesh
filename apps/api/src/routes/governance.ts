@@ -588,6 +588,31 @@ export function governanceRoutes(app: App, context: AppContext) {
         .groupBy(s.agents.id)
         .orderBy(desc(count))
         .limit(8);
+      const agentFlow = await db
+        .select({
+          id: s.agents.id,
+          name: s.agents.name,
+          total: sql<number>`count(${s.executions.id})::int`,
+          denied: sql<number>`(count(*) filter (where ${s.executions.status} = 'denied'))::int`,
+        })
+        .from(s.agents)
+        .leftJoin(s.executions, and(eq(s.executions.agentId, s.agents.id), where))
+        .where(eq(s.agents.workspaceId, q.workspaceId))
+        .groupBy(s.agents.id)
+        .orderBy(asc(s.agents.name));
+      const connectionFlow = await db
+        .select({
+          id: s.connections.id,
+          name: s.connections.name,
+          status: s.connections.status,
+          total: sql<number>`(count(*) filter (where ${s.executions.status} <> 'denied'))::int`,
+          failed: sql<number>`(count(*) filter (where ${failed}))::int`,
+        })
+        .from(s.connections)
+        .leftJoin(s.executions, and(eq(s.executions.connectionId, s.connections.id), where))
+        .where(eq(s.connections.workspaceId, q.workspaceId))
+        .groupBy(s.connections.id)
+        .orderBy(asc(s.connections.name));
       const [inventory] = await db
         .select({
           connected: sql<number>`(count(*) filter (where ${s.connections.status} in ('connected', 'degraded')))::int`,
@@ -605,6 +630,7 @@ export function governanceRoutes(app: App, context: AppContext) {
           topTools,
           topAgents,
           inventory,
+          flow: { agents: agentFlow, connections: connectionFlow },
         },
       };
     },
@@ -769,7 +795,7 @@ export function governanceRoutes(app: App, context: AppContext) {
     const providers = await db.select().from(s.providers);
     return {
       data: {
-        version: '0.1.0',
+        version: '0.2.0',
         database: true,
         worker: await workerHealthy(config),
         ldap: Boolean(config.LDAP_URL),

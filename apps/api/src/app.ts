@@ -78,7 +78,7 @@ export async function buildApp(db: Db, config: Config, options: { logger?: boole
   await app.register(swagger, {
     openapi: {
       openapi: '3.1.0',
-      info: { title: 'ToolMesh API', version: '0.1.0', license: { name: 'MIT' } },
+      info: { title: 'ToolMesh API', version: '0.2.0', license: { name: 'MIT' } },
       components: {
         securitySchemes: {
           agentKey: { type: 'http', scheme: 'bearer' },

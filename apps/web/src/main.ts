@@ -1,5 +1,7 @@
 import './styles.css';
 import { h } from './dom.ts';
+import { loginArt } from './flow.ts';
+import { icon } from './icons.ts';
 import { navigate } from './router.ts';
 import {
   get,
@@ -21,17 +23,24 @@ import { agentDetail, agents, catalog, connections } from './views/registry.ts';
 const root = document.getElementById('app') as HTMLElement;
 const NAV: ([string, string] | null)[] = [
   ['/overview', 'Genel bakış'],
+  ['/executions', 'Çağrılar'],
+  ['/approvals', 'Onaylar'],
+  ['/analytics', 'Analitik'],
+  null,
   ['/catalog', 'Araç kataloğu'],
   ['/connections', 'Bağlantılar'],
   ['/agents', 'Agentlar'],
   ['/policies', 'Politikalar'],
-  ['/approvals', 'Onaylar'],
-  ['/executions', 'Çağrılar'],
-  ['/analytics', 'Analitik'],
   null,
   ['/workspaces', 'Çalışma alanları'],
   ['/developer', 'Geliştirici'],
   ['/settings', 'Ayarlar'],
+];
+const TABS: [string, string][] = [
+  ['/overview', 'Bakış'],
+  ['/executions', 'Çağrılar'],
+  ['/approvals', 'Onaylar'],
+  ['/catalog', 'Katalog'],
 ];
 document.documentElement.dataset.theme = stored.get('theme') === 'light' ? 'light' : 'dark';
 
@@ -49,6 +58,7 @@ function login() {
     h(
       'main',
       { class: 'login' },
+      loginArt(),
       h(
         'div',
         { class: 'stack' },
@@ -118,12 +128,14 @@ function commandMenu() {
       .catch(() => undefined);
 }
 
-const badge = h('span', { class: 'count', hidden: true });
+const badges = [0, 1].map(() => h('span', { class: 'count', hidden: true }));
 async function refreshBadge() {
   const count = stored.get('badge') === 'off' ? 0 : await pendingCount().catch(() => 0);
-  badge.hidden = count === 0;
-  badge.textContent = String(count);
-  badge.setAttribute('aria-label', `${count} bekleyen onay`);
+  for (const badge of badges) {
+    badge.hidden = count === 0;
+    badge.textContent = String(count);
+    badge.setAttribute('aria-label', `${count} bekleyen onay`);
+  }
 }
 
 let main: HTMLElement;
@@ -131,7 +143,26 @@ let title: string;
 function shell() {
   main = h('main', { id: 'main', tabindex: '-1' });
   const container = h('div', { class: 'shell' });
-  const closeNav = () => container.classList.remove('nav-open');
+  const menuButton = h(
+    'button',
+    { type: 'button', 'aria-label': 'Menüyü aç', 'aria-expanded': 'false' },
+    icon('menu'),
+    'Menü',
+  );
+  const setNav = (open: boolean) => {
+    container.classList.toggle('nav-open', open);
+    menuButton.setAttribute('aria-expanded', String(open));
+    menuButton.setAttribute('aria-label', open ? 'Menüyü kapat' : 'Menüyü aç');
+  };
+  const closeNav = () => setNav(false);
+  menuButton.addEventListener('click', () => setNav(!container.classList.contains('nav-open')));
+  const tabbar = h(
+    'nav',
+    { class: 'tabbar', 'aria-label': 'Hızlı menü' },
+    TABS.map(([href, label]) => h('a', { href }, icon(href.slice(1)), label, href === '/approvals' && badges[1])),
+    menuButton,
+  );
+  tabbar.addEventListener('click', (event) => (event.target as Element).closest('a') && closeNav());
   const switcher = h(
     'select',
     { 'aria-label': 'Çalışma alanı' },
@@ -175,7 +206,11 @@ function shell() {
       h(
         'nav',
         { 'aria-label': 'Ana menü' },
-        NAV.map((item) => (item ? h('a', { href: item[0] }, item[1], item[0] === '/approvals' && badge) : h('hr'))),
+        NAV.map((item) =>
+          item
+            ? h('a', { href: item[0] }, icon(item[0].slice(1)), item[1], item[0] === '/approvals' && badges[0])
+            : h('hr'),
+        ),
       ),
     ),
     h(
@@ -186,18 +221,8 @@ function shell() {
         { class: 'top' },
         h(
           'button',
-          {
-            type: 'button',
-            class: 'menu-button',
-            'aria-label': 'Menüyü aç',
-            onclick: () => container.classList.add('nav-open'),
-          },
-          '☰',
-        ),
-        h(
-          'button',
           { type: 'button', class: 'search-open', onclick: commandMenu },
-          'Ara',
+          h('span', { class: 'row' }, icon('search'), 'Ara'),
           h('kbd', { class: 'small' }, 'Ctrl K'),
         ),
         h('span', { style: 'flex:1' }),
@@ -205,7 +230,7 @@ function shell() {
       ),
       main,
     ),
-    h('div', { class: 'scrim', onclick: closeNav }),
+    tabbar,
   );
   container.querySelector('nav')?.addEventListener('click', closeNav);
   container.addEventListener('keydown', (event) => event.key === 'Escape' && closeNav());
@@ -226,7 +251,7 @@ function route() {
   title = NAV.find((n) => n?.[0] === `/${section}`)?.[1] ?? 'Bulunamadı';
   document.title = `${title}, ToolMesh`;
   document
-    .querySelectorAll('.side nav a')
+    .querySelectorAll('.side nav a, .tabbar a')
     .forEach((a) =>
       a.getAttribute('href') === `/${section}`
         ? a.setAttribute('aria-current', 'page')
@@ -280,18 +305,12 @@ async function start() {
 
 document.addEventListener('click', (event) => {
   const link = (event.target as Element).closest('a');
-  if (
-    !link ||
-    event.defaultPrevented ||
-    event.ctrlKey ||
-    event.metaKey ||
-    event.shiftKey ||
-    link.target ||
-    link.origin !== location.origin
-  )
-    return;
+  if (!link || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const vector = (link as Element) instanceof SVGAElement;
+  const target = new URL(link.getAttribute('href') ?? '', location.href);
+  if ((!vector && link.target) || target.origin !== location.origin) return;
   event.preventDefault();
-  navigate(link.pathname + link.search);
+  navigate(target.pathname + target.search);
   main.focus({ preventScroll: true });
 });
 document.addEventListener('keydown', (event) => {

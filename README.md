@@ -4,7 +4,7 @@
 
 ToolMesh is an open-source control plane and execution gateway for AI agents. It gives agents and teams one consistent way to discover, connect, authorize, execute, observe, and govern tools across MCP servers, REST APIs, internal services, and custom integrations.
 
-> Status: v0.1.0 alpha. The gateway, console, policy engine and three adapters work and are tested. See [what is not built yet](docs/ROADMAP.md).
+> Status: v0.2.0 alpha. The gateway, console, policy engine and three adapters work and are tested. See [what is not built yet](docs/ROADMAP.md).
 
 ![Execution detail showing the policy gate where a call was stopped](docs/screenshots/execution-detail.png)
 

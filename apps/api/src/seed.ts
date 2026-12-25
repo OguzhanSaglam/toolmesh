@@ -192,14 +192,22 @@ export async function seed(db: Db, config: Config): Promise<string> {
     ]);
 
     const random = sequence(42);
-    const trace = (denied: boolean): GateResult[] => [
-      { gate: 'caller', outcome: 'pass', detail: 'Demo kaydı.' },
-      {
-        gate: 'grant',
-        outcome: denied ? 'stop' : 'pass',
-        detail: denied ? 'Bu agent için bu araca verilmiş bir yetki yok.' : 'Demo kaydı.',
-      },
-    ];
+    const passed: GateResult[] = (['caller', 'scope', 'agent', 'tool'] as const).map((gate) => ({
+      gate,
+      outcome: 'pass',
+      detail: 'Geçti (demo).',
+    }));
+    const trace = (denied: boolean): GateResult[] =>
+      denied
+        ? [...passed, { gate: 'grant', outcome: 'stop', detail: 'Bu agent için bu araca verilmiş bir yetki yok.' }]
+        : [
+            ...passed,
+            ...(['grant', 'deny_rules', 'limits', 'approval'] as const).map((gate): GateResult => ({
+              gate,
+              outcome: 'pass',
+              detail: 'Geçti (demo).',
+            })),
+          ];
     const rows = [];
     for (let day = 13; day >= 0; day -= 1) {
       const count = 14 + Math.floor(random() * 22) + (13 - day);

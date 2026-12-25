@@ -39,8 +39,8 @@ export interface InvokeResult {
   error: { code: string; message: string } | null;
 }
 
-export const executionTable = (rows: ExecutionRow[], none?: Node) =>
-  table(
+export const executionTable = (rows: ExecutionRow[], none?: Node) => {
+  const view = table(
     rows,
     [
       {
@@ -56,6 +56,9 @@ export const executionTable = (rows: ExecutionRow[], none?: Node) =>
     ],
     none ?? empty('Henüz çağrı yok', 'Bir agent araç çağırdığında kayıt burada görünür.'),
   );
+  if (rows.length) view.classList.add('compact');
+  return view;
+};
 
 export function resultView(result: InvokeResult) {
   return h(

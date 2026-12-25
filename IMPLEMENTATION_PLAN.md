@@ -22,6 +22,12 @@ so raising a tool's tier invalidates older grants. Policy is evaluated again aft
 Input validation is calculated before policy, but a policy denial is reported first so that a caller without
 access learns nothing about the schema.
 
+## Console design
+
+The console borrows from railway signalling: calls are tracks, the policy gate is a signal, and a denied call ends at
+a buffer stop. Colour is reserved for state, so primary actions are neutral. This replaces the suggested indigo tokens
+in `docs/UX_AND_DESIGN_SYSTEM.md`. Tokens live in `apps/web/src/styles.css`.
+
 ## Milestones
 
 M0 foundation, M1 identity and tenancy, M2 catalog and connections, M3 secure execution, M4 governance,

@@ -31,6 +31,7 @@ import {
   volumeChart,
   type Point,
 } from '../ui.ts';
+import { flowMap, type FlowData } from '../flow.ts';
 import { navigate } from '../router.ts';
 import { executionTable, resultView, type ExecutionRow, type InvokeResult } from './common.ts';
 import type { ConnectionRow } from './registry.ts';
@@ -51,6 +52,7 @@ interface Overview {
   series: Point[];
   topTools: { id: string; name: string; count: number }[];
   topAgents: { id: string; name: string; count: number }[];
+  flow: FlowData;
   inventory: { connected: number; connections: number; tools: number };
 }
 const RANGES: [string, string][] = [
@@ -86,57 +88,107 @@ const select = (name: string, label: string, options: [string, string][], value 
     options.map(([v, text]) => h('option', { value: v, selected: v === value }, text)),
   );
 
+interface Todo {
+  text: string;
+  href: string;
+  action: string;
+  tone: string;
+}
+
 export function overview() {
-  const body = h('div', { class: 'stack' });
+  const body = h('div', { class: 'stack', style: 'gap:36px' });
   const range = select('days', 'Zaman aralığı', RANGES, '7');
   const render = () =>
     body.replaceChildren(
       load(async () => {
-        const [data, recent, connections] = await Promise.all([
+        const [data, recent, connections, pending, waiting] = await Promise.all([
           get<Overview>(`/analytics/overview${query({ days: range.value })}`),
           get<ExecutionRow[]>(`/executions${query({ limit: 6 })}`),
           get<ConnectionRow[]>(`/connections${query({})}`),
+          pendingCount(),
+          get<Tool[]>(`/catalog/tools${query({ enabled: 'false' })}`),
         ]);
-        return [
-          kpis([
-            ['Bağlı sağlayıcı', `${data.inventory.connected} / ${data.inventory.connections}`],
-            ['Etkin araç', number(data.inventory.tools)],
-            ['Çağrı', number(data.totals.total)],
-            ['Başarısızlık oranı', percent(data.totals.failureRate)],
-          ]),
+        const t = data.totals;
+        const todos: Todo[] = [
+          ...(pending
+            ? [
+                {
+                  text: `${pending} çağrı onayınızı bekliyor`,
+                  href: '/approvals',
+                  action: 'Onaylara git',
+                  tone: 'warn',
+                },
+              ]
+            : []),
+          ...connections
+            .filter((c) => ['failed', 'degraded'].includes(c.status))
+            .map((c) => ({
+              text: `${c.name} bağlantısında sorun var`,
+              href: '/connections',
+              action: 'Bağlantıyı incele',
+              tone: 'bad',
+            })),
+          ...connections
+            .filter((c) => c.status === 'draft')
+            .map((c) => ({
+              text: `${c.name} henüz sınanmadı`,
+              href: '/connections',
+              action: 'Bağlantıyı sına',
+              tone: 'info',
+            })),
+          ...(waiting.length
+            ? [
+                {
+                  text: `${waiting.length} araç inceleme bekliyor`,
+                  href: '/catalog?enabled=false',
+                  action: 'Araçları incele',
+                  tone: 'info',
+                },
+              ]
+            : []),
+        ];
+        return h(
+          'div',
+          { class: 'stack', style: 'gap:36px' },
+          h('section', { class: 'stack tight', 'aria-label': 'Çağrı akışı' }, provenance(t), flowMap(data.flow)),
           h(
             'div',
-            { class: 'split' },
+            { class: 'split', style: 'gap:36px' },
             panel(
-              h('div', { class: 'row between' }, h('h2', {}, 'Çağrı hacmi'), provenance(data.totals)),
+              'Çağrı hacmi',
+              kpis([
+                ['Toplam çağrı', number(t.total)],
+                ['Durdurulan', number(t.denied)],
+                ['Başarısızlık oranı', percent(t.failureRate)],
+                ['Tipik süre', duration(t.p50)],
+              ]),
               volumeChart(data.series, data.unit),
             ),
             panel(
-              'Sağlayıcı sağlığı',
-              connections.length
+              'Yapılacaklar',
+              todos.length
                 ? h(
-                    'div',
-                    { class: 'stack' },
-                    connections.map((c) =>
-                      h(
-                        'div',
-                        { class: 'row between' },
+                    'ul',
+                    { class: 'todo' },
+                    todos
+                      .slice(0, 6)
+                      .map((todo) =>
                         h(
-                          'div',
+                          'li',
                           {},
-                          h('a', { href: '/connections' }, c.name),
-                          h('div', { class: 'small muted' }, 'Son denetim: ', ago(c.lastCheckedAt)),
+                          h(
+                            'span',
+                            { class: `chip ${todo.tone}`, style: 'font-size:15px;white-space:normal' },
+                            todo.text,
+                          ),
+                          h('a', { href: todo.href, style: 'flex:none' }, todo.action),
                         ),
-                        status(c.status),
                       ),
-                    ),
                   )
-                : empty('Bağlantı yok', 'İlk sağlayıcınızı ekleyin.'),
+                : h('p', { class: 'muted' }, 'Bekleyen iş yok. Tüm bağlantılar çalışıyor.'),
             ),
           ),
-          h(
-            'div',
-            { class: 'stack tight' },
+          panel(
             h(
               'div',
               { class: 'row between' },
@@ -145,7 +197,7 @@ export function overview() {
             ),
             executionTable(recent),
           ),
-        ];
+        );
       }),
     );
   range.addEventListener('change', render);
@@ -153,9 +205,8 @@ export function overview() {
   return [
     heading(
       'Genel bakış',
-      'Araçların, agentların ve çağrıların durumu.',
+      'Çağrılar soldan girer, politika kapısından geçer ve sağlayıcılara dağılır.',
       range,
-      h('a', { class: 'button', href: '/catalog' }, 'Kataloğa göz at'),
       can('admin') && h('a', { class: 'button', href: '/agents?new=1' }, 'Agent oluştur'),
       can('admin') && h('a', { class: 'button primary', href: '/connections?new=1' }, 'Bağlantı ekle'),
     ),
@@ -408,7 +459,7 @@ export function analytics() {
           ),
           h(
             'section',
-            { class: 'kpis', style: 'grid-template-columns:repeat(3,1fr)' },
+            { class: 'kpis', 'aria-label': 'Süre yüzdelikleri' },
             (
               [
                 ['p50', t.p50],

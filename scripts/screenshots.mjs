@@ -38,4 +38,5 @@ await page.locator('.gates').waitFor();
 await page.screenshot({ path: 'docs/screenshots/execution-detail.png' });
 await page.setViewportSize({ width: 390, height: 844 });
 await shot('/overview', 'mobile-overview');
+await shot('/executions', 'mobile-executions');
 await browser.close();

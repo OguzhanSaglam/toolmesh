@@ -77,7 +77,7 @@ const discoveryText = (d: Discovery) =>
 export function catalog(params: URLSearchParams) {
   const results = h('div');
   const filters = h('form', { class: 'filters', 'aria-label': 'Filtreler' });
-  let list = false;
+  let list = true;
   let timer = 0;
   const option = (value: string, label: string) => h('option', { value }, label);
   const category = h('select', { name: 'category', 'aria-label': 'Kategori' }, option('', 'Tüm kategoriler'));
@@ -107,7 +107,7 @@ export function catalog(params: URLSearchParams) {
       { name: 'enabled', 'aria-label': 'Durum' },
       option('', 'Tüm durumlar'),
       option('true', 'Etkin'),
-      option('false', 'İnceleme bekleyen'),
+      h('option', { value: 'false', selected: params.get('enabled') === 'false' }, 'İnceleme bekleyen'),
     ),
   );
   const open = (tool: Tool) => () => void toolDialog(tool.id, render);
@@ -132,21 +132,51 @@ export function catalog(params: URLSearchParams) {
           'Filtreleri değiştirin veya bir bağlantıdan araç keşfedin.',
           h('a', { class: 'button', href: '/connections' }, 'Bağlantılara git'),
         );
-        if (list)
-          return table(
-            tools,
-            [
-              { label: 'Araç', cell: (t) => h('button', { class: 'link', type: 'button', onclick: open(t) }, t.name) },
-              { label: 'Sağlayıcı', cell: (t) => t.connectionName },
-              { label: 'Kategori', cell: (t) => t.category },
-              { label: 'Risk', cell: (t) => risk(t.risk) },
-              { label: 'Durum', cell: (t) => enabled(t.enabled) },
-              { label: 'Kimlik doğrulama', cell: (t) => (t.authType ? (AUTH_LABEL[t.authType] ?? t.authType) : 'Yok') },
-              { label: '', cell: actions },
-            ],
-            none,
-          );
         if (!tools.length) return none;
+        if (list)
+          return h(
+            'div',
+            {},
+            [...new Set(tools.map((t) => t.connectionId))].map((id) => {
+              const own = tools.filter((t) => t.connectionId === id);
+              const first = own[0] as Tool;
+              return h(
+                'section',
+                { class: 'group stack tight' },
+                h(
+                  'div',
+                  { class: 'row between' },
+                  h('div', { class: 'row' }, h('h2', {}, first.connectionName), status(first.connectionStatus)),
+                  h(
+                    'span',
+                    { class: 'small muted' },
+                    `${PROVIDER_LABEL[first.providerType]}, ${ENV_LABEL[first.environment].toLocaleLowerCase('tr')}${first.simulated ? ', simülasyon' : ''}, ${first.authType ? (AUTH_LABEL[first.authType] ?? '').toLocaleLowerCase('tr') : 'kimlik doğrulama yok'}`,
+                  ),
+                ),
+                table(
+                  own,
+                  [
+                    {
+                      label: 'Araç',
+                      nowrap: false,
+                      cell: (t) =>
+                        h(
+                          'span',
+                          {},
+                          h('button', { class: 'link', type: 'button', onclick: open(t) }, t.name),
+                          h('span', { class: 'hint', style: 'display:block' }, t.description),
+                        ),
+                    },
+                    { label: 'Kategori', cell: (t) => t.category },
+                    { label: 'Risk', cell: (t) => risk(t.risk) },
+                    { label: 'Durum', cell: (t) => enabled(t.enabled) },
+                    { label: '', cell: actions },
+                  ],
+                  none,
+                ),
+              );
+            }),
+          );
         return h(
           'div',
           { class: 'tiles' },
@@ -181,7 +211,7 @@ export function catalog(params: URLSearchParams) {
     timer = window.setTimeout(render, 250);
   });
   render();
-  const toggle = h('button', { type: 'button' }, 'Liste görünümü');
+  const toggle = h('button', { type: 'button' }, 'Kart görünümü');
   toggle.addEventListener('click', () => {
     list = !list;
     toggle.textContent = list ? 'Kart görünümü' : 'Liste görünümü';
