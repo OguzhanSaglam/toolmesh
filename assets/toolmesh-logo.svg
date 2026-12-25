@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="160" viewBox="0 0 620 160">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#9B8CFF"/><stop offset="1" stop-color="#5C6CFF"/></linearGradient></defs>
+<rect x="8" y="8" width="144" height="144" rx="34" fill="#11182A" stroke="#35415C" stroke-width="3"/>
+<path d="M47 50h66M80 50v60M47 110h66" stroke="url(#g)" stroke-width="12" stroke-linecap="round"/>
+<circle cx="47" cy="50" r="9" fill="#9B8CFF"/><circle cx="113" cy="50" r="9" fill="#5C6CFF"/><circle cx="47" cy="110" r="9" fill="#5C6CFF"/><circle cx="113" cy="110" r="9" fill="#9B8CFF"/>
+<text x="180" y="93" fill="#F2F5FC" font-family="Inter,Arial,sans-serif" font-size="62" font-weight="700" letter-spacing="-2">ToolMesh</text>
+<text x="183" y="125" fill="#9AA8BF" font-family="Inter,Arial,sans-serif" font-size="17" letter-spacing="3">AI TOOL GATEWAY</text>
+</svg>

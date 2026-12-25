@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700" viewBox="0 0 1200 700">
+<rect width="1200" height="700" rx="24" fill="#0B1020"/>
+<g font-family="Arial" fill="#F2F5FC"><text x="55" y="62" font-size="28" font-weight="700">ToolMesh — logical architecture</text><text x="55" y="91" font-size="14" fill="#9AA8BF">Control plane separated from isolated execution plane</text></g>
+<g stroke="#35415C" stroke-width="2" fill="#141E32">
+<rect x="60" y="145" width="230" height="80" rx="14"/><rect x="485" y="145" width="230" height="80" rx="14"/><rect x="910" y="145" width="230" height="80" rx="14"/>
+<rect x="420" y="285" width="360" height="90" rx="14"/><rect x="80" y="455" width="300" height="100" rx="14"/><rect x="450" y="455" width="300" height="100" rx="14"/><rect x="820" y="455" width="300" height="100" rx="14"/>
+</g>
+<g font-family="Arial" text-anchor="middle"><g fill="#F2F5FC" font-size="18" font-weight="700"><text x="175" y="192">Web Console</text><text x="600" y="192">Agent / SDK</text><text x="1025" y="192">External API</text><text x="600" y="323">API + Control Plane</text><text x="230" y="498">PostgreSQL</text><text x="600" y="498">Queue + Redis</text><text x="970" y="498">Isolated Workers</text></g><g fill="#9AA8BF" font-size="13"><text x="175" y="213">Human operators</text><text x="600" y="213">Tool invocation</text><text x="1025" y="213">Provider systems</text><text x="600" y="348">Auth · Catalog · Policy · Audit</text><text x="230" y="525">Metadata · Grants · Executions</text><text x="600" y="525">Dispatch · Concurrency</text><text x="970" y="525">MCP · REST · Custom adapters</text></g></g>
+<g fill="none" stroke="#8D80FF" stroke-width="3" stroke-linecap="round"><path d="M175 225V260H500V285M600 225V285M1025 225V260H700V285"/><path d="M500 375V410H230V455M600 375V455M700 375V410H970V455"/></g>
+<g fill="#9B8CFF"><circle cx="175" cy="260" r="5"/><circle cx="600" cy="260" r="5"/><circle cx="1025" cy="260" r="5"/></g>
+<text x="600" y="625" text-anchor="middle" fill="#9AA8BF" font-family="Arial" font-size="14">All tool calls pass through authentication, schema validation and server-side policy evaluation.</text>
+</svg>
