@@ -13,6 +13,7 @@
   ],
   "scripts": {
     "setup": "node scripts/setup-env.mjs",
+    "up": "npm run setup && docker compose up --build -d --wait api",
     "dev": "concurrently -k -n api,worker,demo,web \"npm:dev:*\"",
     "dev:api": "tsx watch --env-file=.env apps/api/src/main.ts",
     "dev:worker": "tsx watch --env-file=.env apps/worker/src/main.ts",

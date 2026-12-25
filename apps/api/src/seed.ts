@@ -252,17 +252,15 @@ export async function seed(db: Db, config: Config): Promise<string> {
       }
     }
     await tx.insert(s.executions).values(rows);
-    await tx
-      .insert(s.auditEvents)
-      .values({
-        organizationId: org.id,
-        workspaceId: workspace.id,
-        actorType: 'system',
-        actorName: 'Sistem',
-        action: 'system.seeded',
-        targetType: 'workspace',
-        targetId: workspace.id,
-      });
+    await tx.insert(s.auditEvents).values({
+      organizationId: org.id,
+      workspaceId: workspace.id,
+      actorType: 'system',
+      actorName: 'Sistem',
+      action: 'system.seeded',
+      targetType: 'workspace',
+      targetId: workspace.id,
+    });
   });
   return 'Demo verisi oluşturuldu. Kullanıcı: admin@toolmesh.local (parola .env içindeki SEED_ADMIN_PASSWORD).';
 }

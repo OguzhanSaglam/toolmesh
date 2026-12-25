@@ -13,6 +13,7 @@ const envSchema = z.object({
   API_PORT: z.coerce.number().default(4000),
   COOKIE_SECURE: flag,
   TRUST_PROXY: flag,
+  API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(1200),
   WEB_ROOT: z.string().default('apps/web/dist'),
   MIGRATIONS_DIR: z.string().default('infra/migrations'),
   DATABASE_URL: z.string().min(1),

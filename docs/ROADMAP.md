@@ -1,39 +1,40 @@
 # Roadmap
 
 ## v0.1 — Local foundation
-- [ ] Monorepo, lint, format, typecheck and CI
-- [ ] Docker Compose
-- [ ] PostgreSQL schema and seed data
-- [ ] Responsive app shell and theme tokens
-- [ ] Authentication and organization/workspace context
+- [x] Monorepo, lint, format, typecheck and CI
+- [x] Docker Compose
+- [x] PostgreSQL schema and seed data
+- [x] Responsive app shell and theme tokens
+- [x] Authentication and organization/workspace context
 
 ## v0.2 — Catalog and connections
-- [ ] Tool catalog and search
-- [ ] Mock provider
-- [ ] MCP Streamable HTTP adapter
-- [ ] REST/OpenAPI import adapter
-- [ ] Connection testing and credential encryption
+- [x] Tool catalog and search
+- [x] Mock provider
+- [x] MCP Streamable HTTP adapter
+- [x] REST/OpenAPI import adapter
+- [x] Connection testing and credential encryption
 
 ## v0.3 — Agent execution
-- [ ] Agent registry and scoped API keys
-- [ ] Tool grants
-- [ ] Deny-by-default policy engine
-- [ ] Worker queue and execution lifecycle
-- [ ] Execution detail and redaction
+- [x] Agent registry and scoped API keys
+- [x] Tool grants
+- [x] Deny-by-default policy engine
+- [x] Execution lifecycle and isolated worker
+- [ ] Durable queue (Redis/BullMQ) so running work survives an API restart
+- [x] Execution detail and redaction
 
 ## v0.4 — Governance
-- [ ] Human approval queue
-- [ ] Audit log
-- [ ] Rate and concurrency limits
-- [ ] Retry/idempotency behavior
-- [ ] Policy simulator
+- [x] Human approval queue
+- [x] Audit log
+- [x] Rate and concurrency limits
+- [x] Retry/idempotency behavior
+- [x] Policy simulator
 
 ## v0.5 — Developer experience
-- [ ] OpenAPI docs
-- [ ] curl and TypeScript examples
-- [ ] Webhooks
+- [x] OpenAPI docs
+- [x] curl and TypeScript examples
+- [x] Webhooks
 - [ ] SDK starter
-- [ ] Self-hosting and backup docs
+- [x] Self-hosting and backup docs
 
 ## v1.0 — Community release
 - [ ] E2E suite and accessibility review
@@ -42,6 +43,20 @@
 - [ ] Docker image publishing
 - [ ] Demo environment and screenshots
 - [ ] Contribution guide and issue templates
+
+## Deferred from the blueprint
+
+- Reusable tool bundles. Grants are assigned per tool today.
+- SDK package. The console provides curl and TypeScript snippets.
+- Webhook retries. Each event is delivered once and the last result is shown.
+- Automatic deletion of old executions. Payload storage can be turned off per workspace.
+- Database row-level security. Tenant scope is enforced in the service layer.
+- Notification channels beyond the console badge and webhooks.
+- Email invitations and password reset.
+- Saved filters and column visibility in tables.
+- OpenTelemetry export. Trace IDs are recorded but not exported.
+- Container image scanning in CI.
+- English console translation.
 
 ## Later
 - MCP stdio via isolated worker

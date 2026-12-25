@@ -70,7 +70,11 @@ export async function buildApp(db: Db, config: Config, options: { logger?: boole
     strictTransportSecurity: config.COOKIE_SECURE,
   });
   await app.register(cookie);
-  await app.register(rateLimit, { max: 1200, timeWindow: '1 minute' });
+  await app.register(rateLimit, {
+    max: config.API_RATE_LIMIT_PER_MINUTE,
+    timeWindow: '1 minute',
+    allowList: (request) => !request.url.startsWith('/api/'),
+  });
   await app.register(swagger, {
     openapi: {
       openapi: '3.1.0',

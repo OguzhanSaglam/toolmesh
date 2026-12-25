@@ -4,14 +4,44 @@
 
 ToolMesh is an open-source control plane and execution gateway for AI agents. It gives agents and teams one consistent way to discover, connect, authorize, execute, observe, and govern tools across MCP servers, REST APIs, internal services, and custom integrations.
 
-> Status: product blueprint / implementation starter specification. This repository kit is designed to be handed to a coding agent to build the product in coherent, reviewable milestones.
+> Status: v0.1.0 alpha. The gateway, console, policy engine and three adapters work and are tested. See [what is not built yet](docs/ROADMAP.md).
+
+![Execution detail showing the policy gate where a call was stopped](docs/screenshots/execution-detail.png)
+
+## Quick start
+
+Requires Node.js 22.19+ and Docker.
+
+```bash
+npm run up
+```
+
+This writes `.env` with random secrets, prints the admin password, builds the image and starts everything.
+Open <http://localhost:4000> and sign in as `admin@toolmesh.local`. The password is also in `.env` as `SEED_ADMIN_PASSWORD`.
+
+The console is in Turkish. Setup without Docker, LDAP, backup and troubleshooting are in [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md).
+
+### Call a tool
+
+1. Open **Bağlantılar** and press **Sına**, then **Araçları keşfet** on a demo connection.
+2. Enable the tools you want in **Araç kataloğu**.
+3. Create an agent, grant it a tool and create an API key.
+
+```bash
+curl -X POST "http://localhost:4000/api/v1/tools/$TOOL_ID/invoke" \
+  -H "Authorization: Bearer $TOOLMESH_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"input":{"query":"kurulum"}}'
+```
+
+The call and its audit record then appear under **Çağrılar** and **Ayarlar > Denetim kaydı**.
 
 ## Why ToolMesh?
 
 AI agents become useful when they can safely interact with real systems. But tools are fragmented across MCP servers, APIs, credentials, schemas, and permission models. ToolMesh provides a centralized layer for:
 
 - **Discovery:** searchable tool catalog, categories, tags, owners, compatibility, and health.
-- **Connections:** MCP (stdio and streamable HTTP), REST/OpenAPI, and custom adapters.
+- **Connections:** MCP Streamable HTTP, REST/OpenAPI 3.x, and custom adapters. MCP stdio is not supported yet.
 - **Governance:** workspaces, projects, roles, scoped credentials, approval policies, and audit trails.
 - **Execution:** normalized invocation, validation, retries, timeouts, idempotency, and rate limits.
 - **Observability:** execution history, structured logs, latency, errors, usage, and cost metadata.
@@ -42,71 +72,39 @@ AI agents become useful when they can safely interact with real systems. But too
 | Developer Hub | API keys, docs, SDK examples, webhooks and API explorer |
 | Admin | Users, roles, audit log, system health and settings |
 
-## Suggested technology baseline
+## Technology
 
-The coding agent may propose alternatives, but must explain trade-offs before changing this baseline.
+- **Console:** framework-free TypeScript, served by the API. No CDN or external requests.
+- **API:** Fastify, Zod, OpenAPI 3.1 generated from the route schemas.
+- **Worker:** a separate process with no database access. It opens credentials and makes all outbound calls.
+- **Database:** PostgreSQL with Drizzle SQL migrations.
+- **Login:** local accounts and LDAP/Active Directory.
 
-- **Frontend:** Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, TanStack Query, React Hook Form, Zod.
-- **Backend:** TypeScript, NestJS or Fastify, OpenAPI-first REST API.
-- **Database:** PostgreSQL with Prisma or Drizzle.
-- **Cache / queue:** Redis and BullMQ (optional in local MVP; required for distributed execution).
-- **Execution:** isolated worker process/container; provider adapters behind a stable interface.
-- **Auth:** OIDC/OAuth-ready architecture, secure sessions, RBAC.
-- **Observability:** OpenTelemetry-compatible traces, structured logs, metrics.
-- **Deployment:** Docker Compose for development; production-ready container images and Helm/Kubernetes later.
-- **Testing:** Vitest/Jest, Playwright, contract tests, adapter conformance tests.
-
-## Quick start for the build agent
-
-1. Read [`prompts/MASTER_BUILD_PROMPT.md`](prompts/MASTER_BUILD_PROMPT.md) completely.
-2. Read the product, architecture, UX and security documents in `docs/`.
-3. Create an implementation plan with milestones and acceptance criteria.
-4. Build a working vertical slice before expanding breadth.
-5. Keep the repository runnable after every milestone.
+The reasons and trade-offs are in [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
 ## Repository map
 
 ```text
-.
-├── assets/                  # SVG brand, UI and architecture references
-├── docs/
-│   ├── PRODUCT_SPEC.md
-│   ├── ARCHITECTURE.md
-│   ├── UX_AND_DESIGN_SYSTEM.md
-│   ├── FUNCTIONAL_MECHANICS.md
-│   ├── API_AND_DATA_MODEL.md
-│   ├── SECURITY_MODEL.md
-│   ├── ROADMAP.md
-│   └── ACCEPTANCE_CRITERIA.md
-├── prompts/
-│   └── MASTER_BUILD_PROMPT.md
-├── .github/
-│   ├── ISSUE_TEMPLATE/
-│   └── PULL_REQUEST_TEMPLATE.md
-├── CONTRIBUTING.md
-├── CODE_OF_CONDUCT.md
-├── SECURITY.md
-└── LICENSE
+apps/api             REST API, sessions, policy enforcement, audit
+apps/worker          isolated execution worker
+apps/web             console
+apps/demo-provider   local MCP and REST server for demos and tests
+packages/core        contracts, policy engine, encryption, redaction, schema validation
+packages/adapters    adapter contract, SSRF guard, mock, MCP and OpenAPI adapters
+infra                Dockerfile and SQL migrations
+tests                unit, integration and browser tests
 ```
 
-## MVP definition
+## Development
 
-The first public milestone is not “1000 integrations”. It is a trustworthy gateway with:
-- workspace and user authentication;
-- a curated catalog with seeded demo tools;
-- MCP HTTP connection support and a mock/local adapter;
-- REST/OpenAPI connection support;
-- encrypted credential storage;
-- permission checks before every execution;
-- execution history and audit events;
-- polished responsive dashboard;
-- Docker Compose deployment and tests.
-
-See [`docs/ROADMAP.md`](docs/ROADMAP.md) for sequencing.
-
-## Screenshots and visual references
-
-The SVG files in `assets/` are original, editable design references. They are not screenshots of a running application. Treat them as visual direction, not rigid pixel-perfect constraints.
+```bash
+npm ci && npm run setup      # then start PostgreSQL and point DATABASE_URL at it
+npm run db:migrate && npm run db:seed
+npm run dev
+npm test                     # unit
+npm run test:integration     # needs TEST_DATABASE_URL with permission to create databases
+npm run test:e2e             # needs a running, seeded instance
+```
 
 ## License
 
