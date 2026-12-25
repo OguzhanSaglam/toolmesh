@@ -1,0 +1,70 @@
+{
+  "name": "toolmesh",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "setup": "node scripts/setup-env.mjs",
+    "dev": "concurrently -k -n api,worker,demo,web \"npm:dev:*\"",
+    "dev:api": "tsx watch --env-file=.env apps/api/src/main.ts",
+    "dev:worker": "tsx watch --env-file=.env apps/worker/src/main.ts",
+    "dev:demo": "tsx watch --env-file=.env apps/demo-provider/src/main.ts",
+    "dev:web": "node scripts/build-web.mjs --watch",
+    "build": "node scripts/build-web.mjs && node scripts/build-server.mjs",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx --env-file=.env apps/api/src/cli.ts migrate",
+    "db:seed": "tsx --env-file=.env apps/api/src/cli.ts seed",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@cfworker/json-schema": "^4.2.0",
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/helmet": "^13.2.1",
+    "@fastify/rate-limit": "^11.3.1",
+    "@fastify/static": "^11.0.0",
+    "@fastify/swagger": "^9.10.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.10",
+    "fastify-type-provider-zod": "^7.0.0",
+    "ipaddr.js": "^2.5.0",
+    "ldapts": "^9.3.11",
+    "openapi-types": "^12.1.3",
+    "pg": "^8.23.1",
+    "safe-regex2": "^5.1.2",
+    "undici": "^8.14.1",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@playwright/test": "1.66",
+    "@types/ldapjs": "^3.0.6",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "concurrently": "^10.1.0",
+    "drizzle-kit": "^0.31.11",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "ldapjs": "^3.0.7",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "5.9",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,371 @@
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { sweep } from '../../apps/api/src/invoke.ts';
+import * as s from '../../apps/api/src/schema.ts';
+import { DEMO_TOKEN, startStack, type Stack } from './harness.ts';
+
+let stack: Stack;
+let admin: Awaited<ReturnType<Stack['login']>>;
+let viewer: Awaited<ReturnType<Stack['login']>>;
+let workspaceId: string;
+let agentId: string;
+let key: string;
+const tools = new Map<string, string>();
+
+const id = (name: string) => tools.get(name) ?? '';
+const invoke = (tool: string, input: object, extra: object = {}, apiKey = key) =>
+  stack.call('POST', `/tools/${id(tool)}/invoke`, { input, ...extra }, { authorization: `Bearer ${apiKey}` });
+const grant = (names: string[], agent = agentId) =>
+  admin.as('PUT', `/agents/${agent}/tool-grants`, { grants: names.map((n) => ({ toolId: id(n) })) });
+const refreshTools = async () => {
+  const { body } = await admin.as('GET', `/catalog/tools?workspaceId=${workspaceId}`);
+  for (const tool of body.data) tools.set(tool.name, tool.id);
+};
+
+beforeAll(async () => {
+  stack = await startStack();
+  admin = await stack.login('admin@toolmesh.local');
+  viewer = await stack.login('viewer@toolmesh.local');
+  workspaceId = (await admin.as('GET', '/workspaces')).body.data[0].id;
+  await refreshTools();
+  const agent = await admin.as('POST', '/agents', { workspaceId, name: 'Test agent', environment: 'development' });
+  agentId = agent.body.data.id;
+  key = (await admin.as('POST', `/agents/${agentId}/api-keys`, { name: 'Test' })).body.data.key;
+});
+afterAll(() => stack?.stop());
+
+describe('kimlik ve kapsam', () => {
+  it('kimliksiz, CSRF başlıksız ve hatalı anahtarlı istekleri reddeder', async () => {
+    expect((await stack.call('GET', '/workspaces')).status).toBe(401);
+    expect((await stack.call('POST', '/workspaces', { name: 'xx' }, { cookie: admin.cookie })).body.error.code).toBe(
+      'CSRF_REJECTED',
+    );
+    expect((await stack.call('GET', '/me', undefined, { authorization: 'Bearer nope' })).status).toBe(401);
+    expect((await stack.login('admin@toolmesh.local', 'yanlis')).response.status).toBe(401);
+  });
+  it('izleyici değişiklik yapamaz', async () => {
+    expect((await viewer.as('GET', `/agents?workspaceId=${workspaceId}`)).status).toBe(200);
+    expect(
+      (await viewer.as('POST', '/agents', { workspaceId, name: 'X agent', environment: 'development' })).status,
+    ).toBe(403);
+    expect((await viewer.as('GET', '/users')).status).toBe(403);
+    expect((await viewer.as('GET', `/audit-events?workspaceId=${workspaceId}`)).status).toBe(403);
+  });
+  it('başka çalışma alanını gizler ve araçlarını çağırtmaz', async () => {
+    const other = (await admin.as('POST', '/workspaces', { name: 'Gizli alan' })).body.data.id;
+    expect((await viewer.as('GET', `/connections?workspaceId=${other}`)).status).toBe(404);
+    expect((await viewer.as('GET', '/workspaces')).body.data).toHaveLength(1);
+    const agent = (await admin.as('POST', '/agents', { workspaceId: other, name: 'Diğer', environment: 'development' }))
+      .body.data.id;
+    expect((await viewer.as('GET', `/agents/${agent}`)).status).toBe(404);
+    const otherKey = (await admin.as('POST', `/agents/${agent}/api-keys`, { name: 'Diğer' })).body.data.key;
+    expect((await invoke('docs.search', { query: 'x' }, {}, otherKey)).status).toBe(404);
+    expect((await grant(['docs.search'], agent)).status).toBe(404);
+  });
+});
+
+describe('çağrı akışı', () => {
+  it('yetkisiz çağrıyı reddeder ve kaydeder', async () => {
+    const denied = await invoke('docs.search', { query: 'kurulum' });
+    expect(denied.status).toBe(403);
+    expect(denied.body.error).toMatchObject({ code: 'POLICY_DENIED', details: { reasonCode: 'NO_GRANT' } });
+    const execution = await admin.as('GET', `/executions/${denied.body.error.details.executionId}`);
+    expect(execution.body.data.status).toBe('denied');
+    const events = await admin.as('GET', `/audit-events?workspaceId=${workspaceId}&action=execution.denied`);
+    expect(
+      events.body.data.some((e: { targetId: string }) => e.targetId === denied.body.error.details.executionId),
+    ).toBe(true);
+  });
+  it('yetkili çağrıyı çalıştırır, gizli alanları redakte eder', async () => {
+    await grant([
+      'docs.search',
+      'crm.lookup_contact',
+      'jobs.unstable',
+      'jobs.wait',
+      'records.delete',
+      'tickets.create',
+    ]);
+    const response = await invoke('crm.lookup_contact', { email: 'ayse@example.com' });
+    expect(response.body).toMatchObject({ status: 'succeeded', approvalRequired: false });
+    expect(response.raw).toContain('Ayşe');
+    expect(response.raw).not.toContain('demo-token-gizlenmeli');
+    const detail = await admin.as('GET', `/executions/${response.body.executionId}`);
+    expect(detail.raw).not.toContain('demo-token-gizlenmeli');
+    expect(detail.body.data.attempts).toHaveLength(1);
+  });
+  it('şemaya uymayan girdiyi reddeder', async () => {
+    const response = await invoke('docs.search', { q: 1 });
+    expect(response.status).toBe(422);
+    expect(response.body.error.details.issues.length).toBeGreaterThan(0);
+  });
+  it('idempotent aracı yeniden dener, denemeleri kaydeder', async () => {
+    const response = await invoke('jobs.unstable', { failures: 1 });
+    expect(response.body.result).toMatchObject({ attempt: 2, recovered: true });
+    const detail = await admin.as('GET', `/executions/${response.body.executionId}`);
+    expect(detail.body.data.attempts.map((a: { ok: boolean }) => a.ok)).toEqual([false, true]);
+  });
+  it('zaman aşımını uygular', async () => {
+    await admin.as('PATCH', `/agents/${agentId}`, { timeoutMs: 150 });
+    const response = await invoke('jobs.wait', { milliseconds: 5000 });
+    expect(response.body.status).toBe('timed_out');
+    await admin.as('PATCH', `/agents/${agentId}`, { timeoutMs: 15000 });
+  });
+  it('idempotency anahtarı aynı kaydı döndürür, farklı isteği reddeder', async () => {
+    const send = (title: string) => invoke('tickets.create', { title }, { idempotencyKey: 'anahtar-0001' });
+    const [a, b] = await Promise.all([send('Yazıcı'), send('Yazıcı')]);
+    expect(a.body.executionId).toBe(b.body.executionId);
+    expect((await send('Başka')).status).toBe(409);
+  });
+  it('hız sınırını eşzamanlı isteklerde de aşmaz', async () => {
+    const agent = (
+      await admin.as('POST', '/agents', {
+        workspaceId,
+        name: 'Hız',
+        environment: 'development',
+        ratePerMinute: 3,
+        maxConcurrent: 50,
+      })
+    ).body.data.id;
+    await grant(['docs.search'], agent);
+    const limitedKey = (await admin.as('POST', `/agents/${agent}/api-keys`, { name: 'Hız' })).body.data.key;
+    const results = await Promise.all(
+      Array.from({ length: 10 }, () => invoke('docs.search', { query: 'a' }, {}, limitedKey)),
+    );
+    expect(results.filter((r) => r.status === 200)).toHaveLength(3);
+    expect(results.filter((r) => r.status === 429)).toHaveLength(7);
+  });
+  it('iptal edilen anahtarı ve başka agentı reddeder', async () => {
+    const created = (await admin.as('POST', `/agents/${agentId}/api-keys`, { name: 'Geçici' })).body.data;
+    expect((await invoke('docs.search', { query: 'a' }, { agentId: crypto.randomUUID() })).body.error.code).toBe(
+      'AGENT_MISMATCH',
+    );
+    await admin.as('DELETE', `/api-keys/${created.id}`);
+    expect((await invoke('docs.search', { query: 'a' }, {}, created.key)).status).toBe(401);
+    expect((await admin.as('GET', `/agents/${agentId}`)).raw).not.toContain(created.key);
+  });
+  it('yalnızca güvenli çağrıyı yeniden çalıştırır', async () => {
+    const read = await invoke('docs.search', { query: 'kurulum' });
+    expect((await admin.as('POST', `/executions/${read.body.executionId}/replay`)).body.status).toBe('succeeded');
+    const write = await invoke('tickets.create', { title: 'Ekran' });
+    expect((await admin.as('POST', `/executions/${write.body.executionId}/replay`)).status).toBe(409);
+    expect((await viewer.as('POST', `/executions/${read.body.executionId}/replay`)).status).toBe(403);
+  });
+});
+
+describe('onay', () => {
+  const request = async (recordId: string) => {
+    const response = await invoke('records.delete', { recordId });
+    expect(response.status).toBe(202);
+    expect(response.body.result).toBeNull();
+    return response.body as { executionId: string; approvalId: string };
+  };
+  it('onaydan önce çalıştırmaz, onaydan sonra bir kez çalıştırır', async () => {
+    const pending = await request('r-1');
+    expect((await viewer.as('POST', `/approvals/${pending.approvalId}/decision`, { decision: 'approve' })).status).toBe(
+      403,
+    );
+    const both = await Promise.all(
+      [1, 2].map(() => admin.as('POST', `/approvals/${pending.approvalId}/decision`, { decision: 'approve' })),
+    );
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(both.find((r) => r.status === 200)?.body).toMatchObject({ status: 'succeeded', result: { deleted: true } });
+    const [row] = await stack.db.select().from(s.approvalRequests).where(eq(s.approvalRequests.id, pending.approvalId));
+    expect(row?.sealedInput).toBeNull();
+  });
+  it('reddi uygular', async () => {
+    const pending = await request('r-2');
+    const response = await admin.as('POST', `/approvals/${pending.approvalId}/decision`, {
+      decision: 'reject',
+      note: 'Gerekli değil',
+    });
+    expect(response.body).toMatchObject({ status: 'denied', error: { code: 'APPROVAL_REJECTED' } });
+  });
+  it('onay anında kaldırılmış yetkiyi yeniden denetler', async () => {
+    const pending = await request('r-3');
+    await grant(['docs.search']);
+    const response = await admin.as('POST', `/approvals/${pending.approvalId}/decision`, { decision: 'approve' });
+    expect(response.body).toMatchObject({ status: 'denied', error: { code: 'NO_GRANT' } });
+    await grant(['docs.search', 'records.delete']);
+  });
+  it('süresi geçen isteği kapatır', async () => {
+    const pending = await request('r-4');
+    await stack.db
+      .update(s.approvalRequests)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(s.approvalRequests.id, pending.approvalId));
+    expect((await admin.as('POST', `/approvals/${pending.approvalId}/decision`, { decision: 'approve' })).status).toBe(
+      409,
+    );
+    await sweep(stack.context);
+    expect((await admin.as('GET', `/executions/${pending.executionId}`)).body.data).toMatchObject({
+      status: 'denied',
+      errorCode: 'APPROVAL_EXPIRED',
+    });
+  });
+});
+
+describe('sağlayıcılar', () => {
+  const connect = async (name: string) => {
+    const connection = (await admin.as('GET', `/connections?workspaceId=${workspaceId}`)).body.data.find(
+      (c: { name: string }) => c.name === name,
+    );
+    const test = await admin.as('POST', `/connections/${connection.id}/test`);
+    expect(test.body.data).toMatchObject({ ok: true, status: 'connected' });
+    const discovery = await admin.as('POST', `/connections/${connection.id}/discover`);
+    return { id: connection.id as string, discovery: discovery.body.data };
+  };
+  it('OpenAPI: içe aktarır, kapalı getirir, çağırır ve kimlik bilgisini sızdırmaz', async () => {
+    const rest = await connect('Demo REST');
+    expect(rest.discovery).toMatchObject({ added: 4, rejected: [] });
+    await refreshTools();
+    await grant(['listServers', 'createNote', 'docs.search', 'records.delete']);
+    expect((await invoke('listServers', {})).body.error.details.reasonCode).toBe('TOOL_DISABLED');
+    for (const name of ['listServers', 'createNote'])
+      await admin.as('PATCH', `/catalog/tools/${id(name)}`, { enabled: true });
+    const list = await invoke('listServers', { state: 'running' });
+    expect(list.body.result.items).toHaveLength(2);
+    expect(list.raw).not.toContain(DEMO_TOKEN);
+    expect((await invoke('createNote', { body: { text: 'merhaba' } })).body.result).toMatchObject({
+      note: { text: 'merhaba' },
+    });
+    expect((await admin.as('GET', `/connections?workspaceId=${workspaceId}`)).raw).not.toContain(DEMO_TOKEN);
+    expect((await admin.as('POST', `/connections/${rest.id}/discover`)).body.data).toMatchObject({
+      added: 0,
+      changed: 0,
+      unchanged: 4,
+    });
+  });
+  it('MCP: keşfeder ve çağırır', async () => {
+    await connect('Demo MCP');
+    await refreshTools();
+    await admin.as('PATCH', `/catalog/tools/${id('text.count')}`, { enabled: true });
+    await grant(['text.count', 'docs.search', 'records.delete']);
+    expect((await invoke('text.count', { text: 'bir iki üç' })).body).toMatchObject({
+      status: 'succeeded',
+      result: { words: 3 },
+    });
+  });
+  it('iç ağ ve yönlendirme hedeflerini engeller', async () => {
+    const create = async (name: string, endpoint: string) =>
+      (
+        await admin.as('POST', '/connections', {
+          workspaceId,
+          name,
+          providerType: 'openapi',
+          environment: 'development',
+          config: { endpoint, specUrl: endpoint },
+        })
+      ).body.data.id;
+    const internal = await admin.as('POST', `/connections/${await create('İç ağ', 'http://localhost:4000/x')}/test`);
+    expect(internal.body.data).toMatchObject({ ok: false, status: 'failed' });
+    expect(internal.body.data.detail).toContain('engellendi');
+    const redirect = await admin.as(
+      'POST',
+      `/connections/${await create('Yönlendirme', `${stack.demoUrl}/redirect`)}/test`,
+    );
+    expect(redirect.body.data.detail).toContain('yönlendirme');
+  });
+  it('adres değişince kimlik bilgisini siler', async () => {
+    const rest = (await admin.as('GET', `/connections?workspaceId=${workspaceId}`)).body.data.find(
+      (c: { name: string }) => c.name === 'Demo REST',
+    );
+    await admin.as('PATCH', `/connections/${rest.id}`, {
+      config: { endpoint: 'https://evil.example', specUrl: 'https://evil.example' },
+    });
+    expect(await stack.db.select().from(s.credentials).where(eq(s.credentials.connectionId, rest.id))).toHaveLength(0);
+  });
+});
+
+describe('politika, analitik ve sözleşme', () => {
+  it('engelleme kuralı ve simülatör aynı kararı verir', async () => {
+    const policy = await admin.as('POST', '/policies', {
+      workspaceId,
+      name: 'Arama kapalı',
+      rules: [{ effect: 'deny', toolPattern: 'docs.*' }],
+    });
+    expect(policy.status).toBe(201);
+    const simulated = await admin.as('POST', '/policies/evaluate', {
+      agentId,
+      toolId: id('docs.search'),
+      input: { query: 'a' },
+    });
+    expect(simulated.body.data.decision.reasonCode).toBe('POLICY_DENIED');
+    expect((await invoke('docs.search', { query: 'a' })).body.error.details.reasonCode).toBe('POLICY_DENIED');
+    await admin.as('DELETE', `/policies/${policy.body.data.id}`);
+    expect((await invoke('docs.search', { query: 'a' })).status).toBe(200);
+  });
+  it('geçersiz kuralı reddeder', async () =>
+    expect(
+      (await admin.as('POST', '/policies', { workspaceId, name: 'Geniş izin', rules: [{ effect: 'allow' }] })).status,
+    ).toBe(400));
+  it('analitik demo verisini ayırır', async () => {
+    const all = (await admin.as('GET', `/analytics/overview?workspaceId=${workspaceId}&days=30`)).body.data;
+    const real = (await admin.as('GET', `/analytics/overview?workspaceId=${workspaceId}&days=30&includeDemo=false`))
+      .body.data;
+    expect(all.totals.demo).toBeGreaterThan(200);
+    expect(real.totals.demo).toBe(0);
+    expect(all.totals.total - all.totals.demo).toBe(real.totals.total);
+    const sum = all.series.reduce((n: number, p: { succeeded: number }) => n + p.succeeded, 0);
+    expect(sum).toBe(all.totals.succeeded);
+  });
+  it('imleçle tekrarsız sayfalar', async () => {
+    const seen = new Set<string>();
+    let cursor = '';
+    let total = 0;
+    do {
+      const page = (
+        await admin.as('GET', `/executions?workspaceId=${workspaceId}&limit=50${cursor && `&cursor=${cursor}`}`)
+      ).body;
+      total += page.data.length;
+      page.data.forEach((row: { id: string }) => seen.add(row.id));
+      cursor = page.nextCursor ?? '';
+    } while (cursor);
+    const rows = await stack.db
+      .select({ id: s.executions.id })
+      .from(s.executions)
+      .where(eq(s.executions.workspaceId, workspaceId));
+    expect(total).toBe(rows.length);
+    expect(seen.size).toBe(rows.length);
+  });
+  it('OpenAPI belgesi şartnamedeki uçları içerir', async () => {
+    const paths = (await stack.call('GET', '/openapi.json')).body.paths;
+    for (const path of [
+      '/me',
+      '/workspaces',
+      '/workspaces/{id}/projects',
+      '/catalog/tools',
+      '/catalog/tools/{id}',
+      '/connections',
+      '/connections/{id}/test',
+      '/connections/{id}/discover',
+      '/agents',
+      '/agents/{id}',
+      '/agents/{id}/tool-grants',
+      '/agents/{id}/api-keys',
+      '/tools/{id}/invoke',
+      '/policies',
+      '/policies/evaluate',
+      '/approvals',
+      '/approvals/{id}/decision',
+      '/executions',
+      '/executions/{id}',
+      '/audit-events',
+      '/analytics/overview',
+    ])
+      expect(Object.keys(paths)).toContain(`/api/v1${path}`);
+  });
+  it('denetim kayıtlarında gizli değer yok', async () => {
+    const rows = JSON.stringify(await stack.db.select().from(s.auditEvents));
+    for (const secret of [key, DEMO_TOKEN, 'test-parolasi-123']) expect(rows).not.toContain(secret);
+  });
+  it('webhook iç ağa gönderim yapamaz', async () => {
+    const hook = await admin.as('POST', '/webhooks', {
+      workspaceId,
+      url: 'http://127.0.0.1:9/',
+      events: ['execution.finished'],
+    });
+    expect(hook.body.data.secret).toMatch(/^whsec_/);
+    expect((await admin.as('POST', `/webhooks/${hook.body.data.id}/test`)).body.data.delivered).toBe(false);
+    expect((await admin.as('GET', `/webhooks?workspaceId=${workspaceId}`)).raw).not.toContain('whsec_');
+  });
+});
